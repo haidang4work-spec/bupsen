@@ -7,8 +7,12 @@ if (existsSync(".env")) process.loadEnvFile(".env"); // chạy trên máy
 
 const url = directUrl();
 if (!url) {
+  const target = process.env.VERCEL_ENV ? ` (môi trường Vercel: ${process.env.VERCEL_ENV})` : "";
+  const related = Object.keys(process.env).filter((k) => /DATABASE|POSTGRES|NEON|^PG/.test(k));
+  console.error(`\n❌ Không tìm thấy URL database${target}.`);
+  console.error(`   Biến liên quan đang có: ${related.length ? related.join(", ") : "(không có)"}`);
   console.error(
-    "\n❌ Không tìm thấy URL database. Trên Vercel: Storage → Neon → Connect Project (tích cả Production và Preview),\n" +
+    "   Cách sửa — Trên Vercel: Storage → Neon → Connect Project (tích cả Production và Preview),\n" +
       "   hoặc tự thêm biến DATABASE_URL trong Settings → Environment Variables.\n",
   );
   process.exit(1);
