@@ -1,0 +1,145 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+// Cài đặt chung (1 dòng duy nhất, id = 1)
+model Setting {
+  id            Int    @id @default(1)
+  groupName     String @default("Nhóm Búp Sen – Thiền Đường Liễu Quán 2")
+  monthlyAmount Int    @default(50000)
+  startMonth    String @default("2026-07") // YYYY-MM: tháng bắt đầu kỳ cúng dường
+  transferPrefix String @default("BUPSEN")
+}
+
+model Member {
+  id            String         @id @default(cuid())
+  name          String
+  phone         String?
+  note          String?
+  monthlyAmount Int?           // null = theo cài đặt chung
+  startMonth    String?        // null = theo cài đặt chung
+  active        Boolean        @default(true)
+  sortOrder     Int            @default(0)
+  publicToken   String         @unique @default(cuid())
+  createdAt     DateTime       @default(now())
+  contributions Contribution[]
+}
+
+enum ContributionKind {
+  MONTHLY // cúng dường hằng tháng – tự chia vào các tháng
+  EXTRA   // cúng dường thêm – không tính vào tháng
+}
+
+model Contribution {
+  id        String           @id @default(cuid())
+  memberId  String
+  member    Member           @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  amount    Int
+  date      String           // YYYY-MM-DD
+  kind      ContributionKind @default(MONTHLY)
+  accountId String?
+  account   BankAccount?     @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  note      String?
+  createdAt DateTime         @default(now())
+
+  @@index([memberId])
+  @@index([date])
+}
+
+model BankAccount {
+  id            String             @id @default(cuid())
+  bankBin       String             // mã BIN ngân hàng theo chuẩn VietQR
+  bankName      String
+  accountNumber String
+  accountName   String             // tên chủ tài khoản (in hoa, không dấu)
+  holderName    String             // người giữ quỹ
+  purpose       String?            // ví dụ: "Cúng dường hằng tháng", "Từ thiện"
+  isDefault     Boolean            @default(false)
+  active        Boolean            @default(true)
+  fromDate      String?            // bắt đầu giữ quỹ
+  toDate        String?            // kết thúc (bàn giao)
+  handoverNote  String?
+  createdAt     DateTime           @default(now())
+  contributions Contribution[]
+  fundEntries   FundEntry[]
+  donations     CampaignDonation[]
+  expenses      CampaignExpense[]
+}
+
+// Thu / chi khác của quỹ (số dư đầu kỳ, lãi, chi khác...)
+model FundEntry {
+  id          String       @id @default(cuid())
+  date        String
+  amount      Int          // dương = thu, âm = chi
+  description String
+  accountId   String?
+  account     BankAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  createdAt   DateTime     @default(now())
+}
+
+enum CampaignStatus {
+  PLANNING
+  DONE
+}
+
+model Campaign {
+  id             String             @id @default(cuid())
+  name           String
+  date           String
+  location       String?
+  leader         String?
+  budget         Int                @default(0)
+  fundAllocation Int                @default(0) // số tiền lấy từ Quỹ Búp Sen
+  note           String?
+  status         CampaignStatus     @default(PLANNING)
+  shareId        String             @unique @default(cuid())
+  transferCode   String?            // nội dung chuyển khoản riêng cho đợt
+  accountId      String?
+  createdAt      DateTime           @default(now())
+  donations      CampaignDonation[]
+  expenses       CampaignExpense[]
+}
+
+model CampaignDonation {
+  id         String       @id @default(cuid())
+  campaignId String
+  campaign   Campaign     @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  donorName  String
+  amount     Int
+  date       String
+  accountId  String?
+  account    BankAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  note       String?
+  createdAt  DateTime     @default(now())
+}
+
+model CampaignExpense {
+  id          String       @id @default(cuid())
+  campaignId  String
+  campaign    Campaign     @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  description String
+  category    String
+  quantity    Float        @default(1)
+  unitPrice   Int
+  amount      Int
+  paidBy      String?
+  date        String
+  accountId   String?
+  account     BankAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  receipt     String?      // ảnh hóa đơn (data URL JPEG đã nén)
+  note        String?
+  createdAt   DateTime     @default(now())
+}
+
+model AuditLog {
+  id     String   @id @default(cuid())
+  at     DateTime @default(now())
+  action String
+  detail String
+}
