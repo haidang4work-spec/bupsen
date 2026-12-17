@@ -1,0 +1,44 @@
+1
+00:00:00,300 --> 00:00:03,100
+Nồi cơm thường chỉ có một mâm nhiệt nằm dưới đáy.
+
+2
+00:00:03,100 --> 00:00:05,900
+Nhiệt truyền từ dưới lên: đáy nồi nóng, thành nồi nóng chậm hơn.
+
+3
+00:00:06,300 --> 00:00:09,000
+Nồi cơm IH không dùng mâm nhiệt.
+
+4
+00:00:09,000 --> 00:00:11,900
+Thay vào đó là một cuộn dây đồng đặt ngay dưới lòng nồi.
+
+5
+00:00:12,300 --> 00:00:15,600
+Dòng điện xoay chiều chạy qua cuộn dây, đổi chiều hàng chục nghìn lần mỗi giây.
+
+6
+00:00:15,600 --> 00:00:18,900
+Nó tạo ra một từ trường biến thiên xuyên qua đáy nồi.
+
+7
+00:00:19,300 --> 00:00:22,600
+Từ trường sinh ra dòng điện xoáy ngay trong lớp kim loại của lòng nồi.
+
+8
+00:00:22,600 --> 00:00:25,900
+Vì vậy chính lòng nồi tự nóng lên, không phải chờ nhiệt truyền từ mâm nhiệt.
+
+9
+00:00:26,300 --> 00:00:29,600
+Cả lòng nồi nóng nhanh và đều, nhiệt bao quanh hạt gạo.
+
+10
+00:00:29,600 --> 00:00:32,900
+Nước đối lưu mạnh giúp từng hạt cơm chín đều hơn.
+
+11
+00:00:33,300 --> 00:00:37,000
+Dòng điện → từ trường → dòng điện xoáy → lòng nồi tự sinh nhiệt.
+

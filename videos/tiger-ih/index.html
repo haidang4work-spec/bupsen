@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Công nghệ IH hoạt động như thế nào?</title>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from "three";
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { TAU, lerp, smoothstep, smootherstep } from "/core/runtime/motion.js";
+import { resolveScene } from "/core/runtime/cinema.js";
+
+// ---------------------------------------------------------------------------
+// Timeline
+// ---------------------------------------------------------------------------
+const shots = [
+  { start: 0,  end: 6,  title: "Nồi cơm thường" },
+  { start: 6,  end: 12, title: "Bên trong nồi IH" },
+  { start: 12, end: 19, title: "Dòng điện tạo ra từ trường" },
+  { start: 19, end: 26, title: "Dòng điện xoáy" },
+  { start: 26, end: 33, title: "Nhiệt bao quanh hạt gạo" },
+  { start: 33, end: 40, title: "Nguyên lý IH" }
+];
+const captions = [
+  { start: 0.3,  end: 3.1,  text: "Nồi cơm thường chỉ có một mâm nhiệt nằm dưới đáy." },
+  { start: 3.1,  end: 5.9,  text: "Nhiệt truyền từ dưới lên: đáy nồi nóng, thành nồi nóng chậm hơn." },
+  { start: 6.3,  end: 9.0,  text: "Nồi cơm IH không dùng mâm nhiệt." },
+  { start: 9.0,  end: 11.9, text: "Thay vào đó là một cuộn dây đồng đặt ngay dưới lòng nồi." },
+  { start: 12.3, end: 15.6, text: "Dòng điện xoay chiều chạy qua cuộn dây, đổi chiều hàng chục nghìn lần mỗi giây." },
+  { start: 15.6, end: 18.9, text: "Nó tạo ra một từ trường biến thiên xuyên qua đáy nồi." },
+  { start: 19.3, end: 22.6, text: "Từ trường sinh ra dòng điện xoáy ngay trong lớp kim loại của lòng nồi." },
+  { start: 22.6, end: 25.9, text: "Vì vậy chính lòng nồi tự nóng lên, không phải chờ nhiệt truyền từ mâm nhiệt." },
+  { start: 26.3, end: 29.6, text: "Cả lòng nồi nóng nhanh và đều, nhiệt bao quanh hạt gạo." },
+  { start: 29.6, end: 32.9, text: "Nước đối lưu mạnh giúp từng hạt cơm chín đều hơn." },
+  { start: 33.3, end: 37.0, text: "Dòng điện → từ trường → dòng điện xoáy → lòng nồi tự sinh nhiệt." }
+];
+const stage = new ExplainerStage({
+  id: "tiger-ih-explainer", title: document.title, duration: 40, fps: 30,
+  bg: "#F2F2F2", chapters: shots, captions,
+  events: [
+    { t: 0.5, sfx: "whoosh", gain: .45 }, { t: 1.2, sfx: "riser", gain: .28 },
+    { t: 6.0, sfx: "whoosh", gain: .5 }, { t: 7.0, sfx: "click", gain: .4 },
+    { t: 7.5, sfx: "pop", gain: .35 }, { t: 8.0, sfx: "pop", gain: .35 },
+    { t: 8.5, sfx: "pop", gain: .35 }, { t: 9.0, sfx: "pop", gain: .35 },
+    { t: 12.0, sfx: "whoosh", gain: .45 },
+    ...Array.from({ length: 8 }, (_, i) => ({ t: 12.6 + i * .833, sfx: "data_tick", gain: .22 })),
+    { t: 19.0, sfx: "whoosh", gain: .45 }, { t: 20.6, sfx: "riser", gain: .32 },
+    { t: 26.0, sfx: "whoosh", gain: .45 }, { t: 27.0, sfx: "chime", gain: .35 },
+    { t: 33.0, sfx: "whoosh", gain: .45 },
+    { t: 33.6, sfx: "pop", gain: .35 }, { t: 34.4, sfx: "pop", gain: .35 },
+    { t: 35.2, sfx: "pop", gain: .35 }, { t: 36.0, sfx: "pop", gain: .35 },
+    { t: 37.5, sfx: "chime", gain: .45 }
+  ]
+});
+stage.meta.bgm = "editorial_pulse";
+
+// ---------------------------------------------------------------------------
+// Renderer, studio light
+// ---------------------------------------------------------------------------
+const V = THREE.Vector3;
+const deg = Math.PI / 180;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, 1, .1, 200);
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+function resize(w, h) { renderer.setSize(w, h, false); camera.aspect = w / h; }
+resize(stage.W, stage.H);
+stage.onResize(resize);
+
+function studio() {
+  const w = 512, h = 256, rgb = new Float32Array(w * h * 4);
+  for (let y = 0; y < h; ++y) for (let x = 0; x < w; ++x) {
+    const u = x / w, v = y / h;
+    let l = .12 + .44 * v;
+    if (v > .74) l = 1.2;
+    if (v < .28) l = .34;
+    if (v > .37 && v < .45) l = .04;
+    if (v > .36 && v < .83 && ((u > .53 && u < .61) || (u > .81 && u < .855))) l = 3.2;
+    if (v > .48 && v < .58 && u < .47) l = 1.6;
+    rgb.set([l, l, l * 1.01, 1], 4 * (x + y * w));
+  }
+  const map = new THREE.DataTexture(rgb, w, h, THREE.RGBAFormat, THREE.FloatType);
+  map.mapping = THREE.EquirectangularReflectionMapping;
+  map.needsUpdate = true;
+  return map;
+}
+scene.environment = studio();
+scene.environmentIntensity = .7;
+scene.add(new THREE.HemisphereLight(0xffffff, 0xdadddf, .8));
+const key = new THREE.DirectionalLight(0xfffaf5, 2.0);
+key.position.set(-6, 12, 9);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, { left: -9, right: 9, top: 11, bottom: -9, near: .5, far: 40 });
+key.shadow.camera.updateProjectionMatrix();
+key.shadow.bias = -.0002;
+key.shadow.normalBias = .01;
+scene.add(key);
+const bounce = new THREE.DirectionalLight(0xf2f7ff, 1.1);
+bounce.position.set(7, 3, -6);
+scene.add(bounce);
+
+// ---------------------------------------------------------------------------
+// Materials and helpers
+// ---------------------------------------------------------------------------
+const std = (color, metalness, roughness, extra = {}) =>
+  new THREE.MeshStandardMaterial({ color, metalness, roughness, side: THREE.DoubleSide, ...extra });
+const shellMat = std("#F3F2EE", .05, .42);
+const shellCut = std("#D9D7D1", .0, .7);
+const accentMat = std("#B9BCC0", .85, .28);
+const lidMat = std("#EDECE8", .05, .38);
+const potMat = std("#2E2F33", .55, .38);
+const potRim = std("#B8BBBF", .9, .22);
+const copper = std("#C2703A", .75, .3);
+const ferrite = std("#2A2A2C", .2, .75);
+const plateMat = std("#6E6F72", .7, .4);
+const riceMat = std("#F1E9D6", 0, .85);
+const waterMat = std("#BFE3F2", 0, .15, { transparent: true, opacity: .55 });
+const bright = (color, extra = {}) =>
+  new THREE.MeshBasicMaterial({ color, toneMapped: false, transparent: true, ...extra });
+const gold = bright("#FFB000");
+const cyan = bright("#00E0F0");
+const heatMat = bright("#FF6A1A");
+const flowMat = bright("#2E9BE8");
+
+function group(parent) { const g = new THREE.Group(); parent.add(g); return g; }
+function part(parent, geo, mat, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.castShadow = m.receiveShadow = !mat.isMeshBasicMaterial;
+  parent.add(m);
+  return m;
+}
+// Cutaway: a 90° wedge between +Z and +X is removed, so the camera looks into the parts.
+const CUT_START = Math.PI / 2, CUT_LEN = Math.PI * 1.5;
+function lathe(parent, pts, mat, cut = true, segs = 120) {
+  const geo = new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), segs,
+    cut ? CUT_START : 0, cut ? CUT_LEN : TAU);
+  return part(parent, geo, mat);
+}
+// Solid caps on the two cut planes: rect = [r0, r1, y0, y1]
+function caps(parent, rects, mat) {
+  for (const [r0, r1, y0, y1] of rects) {
+    const w = r1 - r0, h = y1 - y0, rc = (r0 + r1) / 2, yc = (y0 + y1) / 2;
+    const a = part(parent, new THREE.PlaneGeometry(w, h), mat, rc, yc, 0);   // plane along +X
+    const b = part(parent, new THREE.PlaneGeometry(w, h), mat, 0, yc, rc);   // plane along +Z
+    b.rotation.y = -Math.PI / 2;
+  }
+}
+function arrowHead(parent, mat, r = .06, h = .18) {
+  const g = new THREE.ConeGeometry(r, h, 16);
+  g.translate(0, h * .15, 0);
+  return part(parent, g, mat);
+}
+const UP = new V(0, 1, 0);
+function orient(mesh, pos, dir) {
+  mesh.position.copy(pos);
+  mesh.quaternion.setFromUnitVectors(UP, dir.clone().normalize());
+}
+const polar = (r, phi, y) => new V(r * Math.sin(phi), y, r * Math.cos(phi));
+
+// ---------------------------------------------------------------------------
+// Model
+// ---------------------------------------------------------------------------
+const rig = group(scene);
+const body = group(rig), heater = group(rig), coilG = group(rig), pot = group(rig), lid = group(rig);
+
+// Body shell (pearl white), cut open
+lathe(body, [[0, -1.3], [2.3, -1.3], [2.45, -1.15], [2.45, 2.28], [2.4, 2.4], [2.15, 2.4], [2.15, -.62], [0, -.62]], shellMat);
+caps(body, [[2.15, 2.45, -1.3, 2.4], [0, 2.15, -1.3, -.62]], shellCut);
+lathe(body, [[2.452, 2.12], [2.47, 2.12], [2.47, 2.2], [2.452, 2.2]], accentMat);
+
+// Conventional heater plate (only in shot 1)
+lathe(heater, [[0, -.6], [1.45, -.6], [1.45, -.05], [1.35, -.02], [0, -.02]], plateMat, false, 72);
+const element = part(heater, new THREE.TorusGeometry(.95, .07, 16, 96),
+  std("#5A2A1C", .3, .5, { emissive: new THREE.Color("#FF3B12"), emissiveIntensity: 0 }), 0, .02, 0);
+element.rotation.x = Math.PI / 2;
+
+// IH coil: flat copper spiral above radial ferrite bars
+class Spiral extends THREE.Curve {
+  constructor(r0, r1, turns, y) { super(); Object.assign(this, { r0, r1, turns, y }); }
+  getPoint(u, out = new V()) {
+    const r = lerp(this.r0, this.r1, u), a = this.turns * TAU * u;
+    return out.set(r * Math.sin(a), this.y, r * Math.cos(a));
+  }
+}
+const spiral = new Spiral(.45, 1.85, 9, -.2);
+part(coilG, new THREE.TubeGeometry(spiral, 1400, .055, 10, false), copper);
+for (let i = 0; i < 8; i++) {
+  const bar = part(coilG, new THREE.BoxGeometry(.2, .12, 1.45), ferrite);
+  const a = (i + .5) * TAU / 8;
+  bar.position.set(1.15 * Math.sin(a), -.34, 1.15 * Math.cos(a));
+  bar.rotation.y = a;
+}
+lathe(coilG, [[0, -.43], [2.0, -.43], [2.0, -.4], [0, -.4]], std("#3A3B3E", .2, .6), false, 72);
+
+// Inner pot: closed wall profile (outer then inner), dark coated metal
+const potProfile = [[0, 0], [1.72, 0], [1.9, .06], [1.98, .25], [2.0, .45], [2.0, 2.28],
+  [2.08, 2.3], [2.08, 2.37], [1.93, 2.37], [1.93, .45], [1.91, .28], [1.84, .14], [1.7, .07], [0, .07]];
+const potMesh = lathe(pot, potProfile, potMat);
+lathe(pot, [[2.0, 2.26], [2.09, 2.29], [2.09, 2.38], [1.92, 2.38], [1.92, 2.3]], potRim);
+// Heat glow overlay shares the pot geometry; vertex colours follow a heat field.
+const glowMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, toneMapped: false,
+  blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+  polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+const glowGeo = potMesh.geometry;
+glowGeo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(glowGeo.attributes.position.count * 3), 3));
+const glow = new THREE.Mesh(glowGeo, glowMat);
+pot.add(glow);
+
+// Rice and water inside the pot, cut with caps
+const food = group(pot);
+lathe(food, [[0, .075], [1.69, .075], [1.84, .15], [1.92, .3], [1.925, .45], [1.925, 1.05], [0, 1.05]], riceMat);
+caps(food, [[0, 1.92, .075, 1.05]], riceMat);
+const water = group(food);
+lathe(water, [[0, 1.05], [1.925, 1.05], [1.925, 1.38], [0, 1.38]], waterMat);
+caps(water, [[0, 1.92, 1.05, 1.38]], waterMat);
+
+// Lid: shallow dome, cut
+lathe(lid, [[0, -.04], [2.42, -.04], [2.47, .06], [2.32, .26], [1.7, .52], [.9, .66], [0, .7]], lidMat);
+lathe(lid, [[0, .66], [.5, .66], [.5, .74], [0, .74]], accentMat, true, 48);
+
+// ---------------------------------------------------------------------------
+// Physics overlays
+// ---------------------------------------------------------------------------
+// Conventional heat rising from the plate
+const plateHeat = group(rig);
+const rising = [];
+for (let i = 0; i < 9; i++) {
+  const phi = (10 + (i % 3) * 35) * deg, r = .35 + .32 * Math.floor(i / 3);
+  const g = group(plateHeat);
+  const m = heatMat.clone();
+  part(g, new THREE.CylinderGeometry(.025, .025, .34, 10), m, 0, -.17, 0);
+  arrowHead(g, m, .065, .17);
+  rising.push({ g, m, phi, r, off: (i * .37) % 1 });
+}
+
+// AC current markers riding the spiral
+const coilArrows = [];
+for (let i = 0; i < 28; i++) {
+  const u = (i + .5) / 28;
+  coilArrows.push({ u, mesh: arrowHead(coilG, cyan, .07, .2) });
+}
+
+// Magnetic field loops in vertical half-planes inside the cut wedge
+const field = group(rig);
+const loops = [];
+for (const phi of [18 * deg, 45 * deg, 72 * deg]) {
+  for (const [a, b] of [[.98, .62], [.66, .4]]) {
+    const pts = [];
+    for (let i = 0; i <= 96; i++) {
+      const th = TAU * i / 96;
+      pts.push(polar(1.12 + a * Math.cos(th), phi, -.22 + b * Math.sin(th)));
+    }
+    const curve = new THREE.CatmullRomCurve3(pts, true);
+    const m = gold.clone();
+    part(field, new THREE.TubeGeometry(curve, 160, .03, 8, true), m);
+    const heads = [0, 1, 2].map(() => arrowHead(field, m, .08, .22));
+    loops.push({ curve, m, heads });
+  }
+}
+
+// Eddy currents: rings just above the inner bottom of the pot (visible when the food is hidden)
+const eddy = group(pot);
+const eddyRings = [];
+for (const r of [.55, .95, 1.35, 1.7]) {
+  const pts = [];
+  for (let i = 0; i <= 80; i++) pts.push(polar(r, CUT_START + .08 + (CUT_LEN - .16) * i / 80, .085));
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const m = cyan.clone();
+  part(eddy, new THREE.TubeGeometry(curve, 120, .024, 8, false), m);
+  const heads = [0, 1, 2, 3].map(() => arrowHead(eddy, m, .065, .18));
+  eddyRings.push({ curve, m, heads, r });
+}
+
+// Convection loops and bubbles drawn on the two cut faces of the food
+const convect = group(pot);
+const convLoops = [];
+for (const plane of ["x", "z"]) {
+  const pts = [];
+  for (let i = 0; i <= 96; i++) {
+    const th = TAU * i / 96;
+    const r = 1.05 + .62 * Math.cos(th), y = .66 + .38 * Math.sin(th);
+    pts.push(plane === "x" ? new V(r, y, .03) : new V(.03, y, r));
+  }
+  const curve = new THREE.CatmullRomCurve3(pts, true);
+  part(convect, new THREE.TubeGeometry(curve, 160, .022, 8, true), flowMat);
+  convLoops.push({ curve, heads: [0, 1, 2].map(() => arrowHead(convect, flowMat, .06, .17)) });
+}
+const bubbles = [];
+const bubbleMat = bright("#FFFFFF", { opacity: .9 });
+for (let i = 0; i < 16; i++) {
+  const plane = i % 2 ? "x" : "z";
+  const r = .35 + 1.45 * ((i * .618) % 1);
+  bubbles.push({ plane, r, off: (i * .41) % 1, mesh: part(convect, new THREE.SphereGeometry(.045 + .02 * (i % 3), 12, 10), bubbleMat) });
+}
+// Heat arrows from the walls and bottom into the food
+const wallHeat = group(pot);
+const wallArrows = [];
+for (const plane of ["x", "z"]) {
+  for (const [r0, y0, dx, dy] of [[1.9, .45, -1, 0], [1.9, .8, -1, 0], [.6, .1, 0, 1], [1.2, .1, 0, 1]]) {
+    const g = group(wallHeat);
+    const m = heatMat.clone();
+    part(g, new THREE.CylinderGeometry(.022, .022, .26, 10), m, 0, -.13, 0);
+    arrowHead(g, m, .06, .15);
+    wallArrows.push({ g, m, plane, r0, y0, dx, dy });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Animation
+// ---------------------------------------------------------------------------
+const AC_F = .6; // displayed frequency (slowed down for the eye)
+const current = t => Math.sin(TAU * AC_F * (t - 12));
+const heatColor = new THREE.Color();
+function setHeat(fn) {
+  const pos = glowGeo.attributes.position, col = glowGeo.attributes.color;
+  for (let i = 0; i < pos.count; i++) {
+    const h = Math.max(0, Math.min(1.2, fn(pos.getY(i))));
+    heatColor.setRGB(1.0 * h, .36 * h * h + .05 * h, .06 * h * h * h);
+    col.setXYZ(i, heatColor.r, heatColor.g, heatColor.b);
+  }
+  col.needsUpdate = true;
+}
+function placeAlong(curve, heads, offset, dir) {
+  heads.forEach((h, i) => {
+    let u = ((offset + i / heads.length) % 1 + 1) % 1;
+    const tan = curve.getTangentAt(u).multiplyScalar(dir);
+    orient(h, curve.getPointAt(u), tan);
+  });
+}
+
+function animate(t, k) {
+  const ih = k >= 1;
+  heater.visible = plateHeat.visible = !ih;
+  coilG.visible = ih;
+  // Exploded layout in shot 2
+  const ex = k === 1 ? smootherstep(6.6, 8.4, t) : 0;
+  lid.position.y = 2.42 + 2.5 * ex;
+  pot.position.y = 0 + 1.7 * ex;
+  coilG.position.y = .0 + .0 * ex;
+  body.position.y = -1.6 * ex;
+  lid.visible = k <= 1;
+  // Hide the food to show the pot bottom in shot 4
+  food.visible = k !== 3;
+  water.visible = k !== 3;
+
+  // Heat field on the pot
+  if (k === 0) {
+    const hb = smoothstep(.8, 3.2, t);
+    setHeat(y => hb * Math.pow(Math.max(0, 1 - y / .75), 1.4) * 1.05);
+    element.material.emissiveIntensity = 2.2 * smoothstep(.3, 1.4, t);
+  } else if (k === 3) {
+    const hb = smoothstep(20.4, 24.5, t);
+    setHeat(y => hb * (.95 * Math.max(0, 1 - y / 1.6) + .25));
+  } else if (k === 4) {
+    setHeat(y => .78 + .14 * Math.max(0, 1 - y / 2.3));
+  } else if (k === 5) {
+    setHeat(() => .7);
+  } else setHeat(() => 0);
+
+  // Rising plate heat
+  for (const a of rising) {
+    const f = ((t * .55 + a.off) % 1);
+    a.g.position.copy(polar(a.r, a.phi, .1 + 1.0 * f));
+    a.m.opacity = smoothstep(0, .15, f) * (1 - smoothstep(.7, 1, f)) * smoothstep(1, 2, t);
+    a.g.visible = a.m.opacity > .02;
+  }
+
+  // AC current on the coil
+  const I = current(t);
+  const coilOn = k === 2 || k === 3;
+  const dir = I >= 0 ? 1 : -1;
+  for (const c of coilArrows) {
+    c.mesh.visible = coilOn && Math.abs(I) > .12;
+    const u = Math.min(.995, Math.max(.005, c.u));
+    orient(c.mesh, spiral.getPoint(u).add(new V(0, .085, 0)), spiral.getTangent(u).multiplyScalar(dir));
+    c.mesh.scale.setScalar(.6 + .5 * Math.abs(I));
+  }
+  cyan.opacity = .95;
+  copper.emissive.set("#00C8E0");
+  copper.emissiveIntensity = coilOn ? .35 * Math.abs(I) : 0;
+
+  // Field loops
+  field.visible = coilOn;
+  const fieldStrength = k === 2 ? smoothstep(15.2, 16.2, t) : .55;
+  for (const L of loops) {
+    L.m.opacity = fieldStrength * (.45 + .55 * Math.abs(I));
+    placeAlong(L.curve, L.heads, (t * .12) % 1, -dir);
+    L.heads.forEach(h => h.visible = L.m.opacity > .3 && Math.abs(I) > .1);
+  }
+  // Eddy currents, opposite to the coil current
+  eddy.visible = k === 3;
+  for (const E of eddyRings) {
+    E.m.opacity = smoothstep(19.6, 20.6, t) * (.25 + .75 * Math.abs(I));
+    placeAlong(E.curve, E.heads, (t * .1) % 1, dir);
+    E.heads.forEach(h => h.visible = E.m.opacity > .3);
+  }
+  // Convection, bubbles and wall heat
+  convect.visible = wallHeat.visible = k === 4;
+  for (const C of convLoops) placeAlong(C.curve, C.heads, (t * .18) % 1, 1);
+  for (const b of bubbles) {
+    const f = (t * .35 + b.off) % 1;
+    const y = .2 + 1.12 * f;
+    b.mesh.position.copy(b.plane === "x" ? new V(b.r, y, .05) : new V(.05, y, b.r));
+    b.mesh.visible = k === 4 && f < .97;
+  }
+  for (const w of wallArrows) {
+    const f = (t * .6 + (w.r0 + w.y0) * .37) % 1;
+    const r = w.r0 + w.dx * .45 * f, y = w.y0 + w.dy * .45 * f;
+    const p = w.plane === "x" ? new V(r, y, .06) : new V(.06, y, r);
+    const d = w.plane === "x" ? new V(w.dx, w.dy, 0) : new V(0, w.dy, w.dx);
+    orient(w.g, p, d);
+    w.m.opacity = smoothstep(0, .2, f) * (1 - smoothstep(.75, 1, f));
+  }
+  // Slow turntable in the summary
+  rig.rotation.y = k === 5 ? -.25 * Math.sin((t - 33) * .4) : 0;
+  return { I, ex };
+}
+
+// ---------------------------------------------------------------------------
+// Camera fit: frame a set of world points into a screen rectangle
+// ---------------------------------------------------------------------------
+const tmp = new V();
+function frame(st, { yaw, pitch, target, pts, cx, cy, w, h }) {
+  const dist = 40;
+  const tg = new V(...target);
+  camera.position.set(tg.x + dist * Math.sin(yaw * deg) * Math.cos(pitch * deg),
+    tg.y + dist * Math.sin(pitch * deg), tg.z + dist * Math.cos(yaw * deg) * Math.cos(pitch * deg));
+  camera.lookAt(tg);
+  camera.clearViewOffset();
+  camera.fov = 20;
+  camera.aspect = st.W / st.H;
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+  rig.updateMatrixWorld(true);
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const p of pts) {
+    tmp.copy(p).project(camera);
+    x0 = Math.min(x0, tmp.x); x1 = Math.max(x1, tmp.x);
+    y0 = Math.min(y0, tmp.y); y1 = Math.max(y1, tmp.y);
+  }
+  const s = Math.min(w / ((x1 - x0) * st.W / 2), h / ((y1 - y0) * st.H / 2));
+  camera.fov = 2 * Math.atan(Math.tan(10 * deg) / s) / deg;
+  const bx = st.W / 2 + s * (x0 + x1) / 2 * st.W / 2;
+  const by = st.H / 2 - s * (y0 + y1) / 2 * st.H / 2;
+  camera.setViewOffset(st.W, st.H, bx - cx, by - cy, st.W, st.H);
+  camera.updateProjectionMatrix();
+}
+// Sample points around circles (r, y) in world space through a group
+function ringPts(obj, list, out = []) {
+  obj.updateMatrixWorld(true);
+  for (const [r, y] of list) for (let i = 0; i < 48; i++) {
+    const a = TAU * i / 48;
+    out.push(new V(r * Math.sin(a), y, r * Math.cos(a)).applyMatrix4(obj.matrixWorld));
+  }
+  return out;
+}
+function project(obj, x, y, z, st) {
+  obj.updateMatrixWorld(true);
+  const v = new V(x, y, z).applyMatrix4(obj.matrixWorld).project(camera);
+  return [(v.x + 1) * st.W / 2, (1 - v.y) * st.H / 2];
+}
+
+function compose(st, k, p, t) {
+  const { W, H, safe, isPortrait: P } = st;
+  const d = .3 * p + .7 * smoothstep(0, 1, p);
+  if (k === 0) {
+    frame(st, { yaw: lerp(52, 38, d), pitch: lerp(30, 24, d), target: [0, .6, 0],
+      pts: ringPts(rig, [[2.47, -1.3], [2.47, 3.15]]),
+      cx: W / 2, cy: P ? 900 : 540, w: P ? safe.w * .92 : 980, h: P ? 1000 : 680 });
+  } else if (k === 1) {
+    frame(st, { yaw: lerp(44, 36, d), pitch: lerp(24, 20, d), target: [0, 1.2, 0],
+      pts: [...ringPts(body, [[2.47, -1.3], [2.47, 2.4]]), ...ringPts(lid, [[2.47, 0], [.5, .74]]), ...ringPts(pot, [[2.08, 2.37]])],
+      cx: P ? 370 : W * .38, cy: P ? 880 : 535, w: P ? 560 : 900, h: P ? 1200 : 730 });
+  } else if (k === 2) {
+    frame(st, { yaw: lerp(48, 38, d), pitch: lerp(22, 28, d), target: [0, .5, 0],
+      pts: ringPts(rig, [[2.47, -1.3], [2.47, 2.4]]),
+      cx: P ? W / 2 : 640, cy: P ? 640 : 530, w: P ? safe.w * .95 : 980, h: P ? 720 : 650 });
+  } else if (k === 3) {
+    frame(st, { yaw: lerp(44, 36, d), pitch: lerp(34, 40, d), target: [0, .5, 0],
+      pts: ringPts(rig, [[2.47, -1.3], [2.47, 2.4]]),
+      cx: P ? W / 2 : 640, cy: P ? 700 : 530, w: P ? safe.w * .95 : 980, h: P ? 820 : 650 });
+  } else if (k === 4) {
+    frame(st, { yaw: lerp(30, 40, d), pitch: lerp(20, 24, d), target: [0, .8, 0],
+      pts: ringPts(rig, [[2.47, -.4], [2.47, 2.4]]),
+      cx: P ? W / 2 : 700, cy: P ? 760 : 530, w: P ? safe.w * .95 : 1060, h: P ? 860 : 700 });
+  } else {
+    frame(st, { yaw: 38, pitch: 22, target: [0, .4, 0],
+      pts: ringPts(rig, [[2.47, -1.3], [2.47, 2.4]]),
+      cx: P ? W / 2 : 560, cy: P ? 610 : 520, w: P ? 700 : 820, h: P ? 760 : 700 });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 2D overlays (all text registered through st.drawText)
+// ---------------------------------------------------------------------------
+const FONT = "Inter, Arial, sans-serif";
+function text(st, s, x, y, size, opts = {}) {
+  return st.drawText(s, x, y, { family: FONT, weight: 700, size, color: "#1E1F22",
+    align: "center", baseline: "middle", ...opts });
+}
+function backdrop({ ctx, W, H, isPortrait: v }) {
+  ctx.save();
+  const sx = v ? .76 : 1, sy = v ? 1 : .76;
+  ctx.scale(W / sx, H / sy);
+  const g = ctx.createRadialGradient(sx / 2, sy / 2, 0, sx / 2, sy / 2, Math.hypot(sx, sy) / 2);
+  g.addColorStop(0, "#FDFDFD"); g.addColorStop(.4, "#F3F3F3");
+  g.addColorStop(.7, "#E2E2E2"); g.addColorStop(1, "#A8A8A8");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, sx, sy);
+  ctx.restore();
+}
+function headline(st, s, t0) {
+  const { safe, isPortrait: P } = st;
+  const a = smoothstep(t0, t0 + .4, st.currentTime);
+  const y = P ? safe.top + 70 : safe.top + 46;
+  st.ctx.save();
+  st.ctx.globalAlpha = a;
+  st.ctx.fillStyle = "#00B4D8";
+  st.ctx.fillRect(safe.left, y + (P ? 42 : 38), 90, 7);
+  st.ctx.restore();
+  text(st, s, safe.left, y, P ? 54 : 52, { align: "left", weight: 800, alpha: a,
+    maxWidth: P ? safe.w : safe.w * .62, role: "headline" });
+}
+function strip(st, s, x, y, size, alpha = 1, align = "center") {
+  const { ctx } = st;
+  ctx.save();
+  ctx.font = `800 ${size}px ${FONT}`;
+  const w = ctx.measureText(s).width + 44, h = size + 24;
+  const x0 = align === "right" ? x - w : align === "left" ? x : x - w / 2;
+  ctx.globalAlpha = alpha;
+  const g = ctx.createLinearGradient(0, y - h / 2, 0, y + h / 2);
+  g.addColorStop(0, "#84F6FF"); g.addColorStop(.17, "#00C7EE");
+  g.addColorStop(.5, "#009DD7"); g.addColorStop(1, "#0084BB");
+  ctx.fillStyle = g;
+  ctx.fillRect(x0, y - h / 2, w, h);
+  ctx.restore();
+  text(st, s, x0 + w / 2, y + 2, size, { weight: 800, color: "#FFFFFF", alpha, role: "component" });
+  return { x0, x1: x0 + w, w, h };
+}
+function callout(st, s, anchor, x, y, prog, size, align = "left") {
+  if (prog <= 0) return;
+  const { ctx } = st;
+  ctx.save();
+  ctx.font = `800 ${size}px ${FONT}`;
+  const sw = ctx.measureText(s).width + 44, sh = size + 24;
+  ctx.restore();
+  let ex = align === "left" ? x - 14 : x + 14, ey = y;
+  if (st.isPortrait) {
+    // Vertical layouts: run the leader into the near edge of the strip.
+    ex = align === "left" ? x + sw / 2 : align === "right" ? x - sw / 2 : x;
+    ey = anchor[1] < y ? y - sh / 2 : y + sh / 2;
+  }
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(...anchor);
+  const mx = lerp(anchor[0], ex, Math.min(1, prog * 1.4)), my = lerp(anchor[1], ey, Math.min(1, prog * 1.4));
+  ctx.lineTo(mx, my);
+  ctx.lineWidth = 5; ctx.strokeStyle = "#FFFFFF"; ctx.stroke();
+  ctx.lineWidth = 2.4; ctx.strokeStyle = "#252525"; ctx.stroke();
+  ctx.beginPath(); ctx.arc(...anchor, 8, 0, TAU);
+  ctx.fillStyle = "#00ECFF"; ctx.fill(); ctx.stroke();
+  ctx.restore();
+  if (prog > .7) strip(st, s, x, y, size, smoothstep(.7, 1, prog), align);
+}
+function wrapLines(ctx, s, maxW) {
+  const words = s.split(" "), lines = [];
+  let cur = words[0];
+  for (const w of words.slice(1)) {
+    if (ctx.measureText(cur + " " + w).width <= maxW) cur += " " + w;
+    else { lines.push(cur); cur = w; }
+  }
+  lines.push(cur);
+  return lines;
+}
+function subtitles(st, t) {
+  const c = captions.find(c => t >= c.start && t < c.end);
+  if (!c) return;
+  const { ctx, W, safe, isPortrait: P } = st;
+  const size = P ? 40 : 36, lh = size * 1.32, maxW = P ? safe.w - 80 : 1320;
+  const a = Math.min(smoothstep(c.start, c.start + .18, t), smoothstep(c.end, c.end - .16, t));
+  ctx.save();
+  ctx.font = `600 ${size}px ${FONT}`;
+  const lines = wrapLines(ctx, c.text, maxW);
+  const bw = Math.max(...lines.map(l => ctx.measureText(l).width)) + 56;
+  const bh = lines.length * lh + 26;
+  const by = (P ? safe.bottom - 30 : safe.bottom - 8) - bh;
+  ctx.globalAlpha = a * .86;
+  ctx.fillStyle = "#16181C";
+  ctx.beginPath(); ctx.roundRect(W / 2 - bw / 2, by, bw, bh, 14); ctx.fill();
+  ctx.restore();
+  lines.forEach((l, i) => text(st, l, W / 2, by + 13 + lh * (i + .5) + 1, size,
+    { weight: 600, color: "#FFFFFF", alpha: a, role: "caption" }));
+}
+function acPlot(st, t) {
+  const { ctx, safe, isPortrait: P } = st;
+  const x = P ? safe.left + 60 : 1250, w = P ? safe.w - 120 : 540;
+  const y = P ? 1250 : 470, amp = P ? 100 : 120;
+  const a = smoothstep(12.4, 12.9, t);
+  text(st, "Dòng điện xoay chiều", x, y - amp - (P ? 78 : 86), P ? 40 : 38, { align: "left", alpha: a, weight: 800 });
+  text(st, "(mô phỏng chậm)", x, y - amp - (P ? 30 : 38), P ? 28 : 28, { align: "left", alpha: a, weight: 500, color: "#5B5E66" });
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.strokeStyle = "#1B1B1B"; ctx.lineWidth = 2.3;
+  ctx.beginPath(); ctx.moveTo(x, y - amp * 1.2); ctx.lineTo(x, y + amp * 1.2);
+  ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.stroke();
+  const span = 2.5; // seconds shown
+  ctx.beginPath();
+  for (let i = 0; i <= 200; i++) {
+    const tt = t - span + span * i / 200;
+    const px = x + w * i / 200, py = y - amp * current(Math.max(12, tt)) * (tt < 12 ? 0 : 1);
+    i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+  }
+  ctx.lineWidth = 7; ctx.strokeStyle = "rgba(0,80,110,.25)"; ctx.stroke();
+  ctx.lineWidth = 4.5; ctx.strokeStyle = "#00B4D8"; ctx.stroke();
+  ctx.beginPath(); ctx.arc(x + w, y - amp * current(t), 10, 0, TAU);
+  ctx.fillStyle = "#00E0F0"; ctx.fill(); ctx.strokeStyle = "#1B1B1B"; ctx.lineWidth = 2; ctx.stroke();
+  ctx.restore();
+  text(st, "+", x - 28, y - amp * .8, 40, { alpha: a });
+  text(st, "−", x - 28, y + amp * .8, 40, { alpha: a });
+}
+function legend(st, items, t0, y0 = null) {
+  const { ctx, safe, isPortrait: P } = st;
+  items.forEach(([label, color], i) => {
+    const a = smoothstep(t0 + i * .5, t0 + i * .5 + .4, st.currentTime);
+    const x = P ? safe.left + 90 : 1290, y = (y0 ?? (P ? 1170 : 360)) + i * (P ? 78 : 96);
+    ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = color;
+    ctx.beginPath(); ctx.roundRect(x, y - 7, 74, 14, 7); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x + 74, y - 16); ctx.lineTo(x + 98, y); ctx.lineTo(x + 74, y + 16); ctx.fill();
+    ctx.restore();
+    text(st, label, x + 124, y, P ? 40 : 40, { align: "left", weight: 600, alpha: a, role: "legend" });
+  });
+}
+function chain(st, t, fade) {
+  const { ctx, safe, isPortrait: P } = st;
+  const steps = ["Dòng điện xoay chiều", "Từ trường biến thiên", "Dòng điện xoáy trong lòng nồi", "Lòng nồi tự sinh nhiệt"];
+  const colors = ["#00B4D8", "#F2A900", "#00B4D8", "#FF6A1A"];
+  const x = P ? safe.left + 70 : 1090, y0 = P ? 1060 : 230, gap = P ? 112 : 158;
+  steps.forEach((s, i) => {
+    const a = smoothstep(33.4 + i * .8, 33.8 + i * .8, t) * (1 - fade);
+    const y = y0 + i * gap;
+    ctx.save(); ctx.globalAlpha = a;
+    ctx.fillStyle = colors[i];
+    ctx.beginPath(); ctx.arc(x, y, 30, 0, TAU); ctx.fill();
+    if (i < 3) {
+      ctx.strokeStyle = "#8A8D93"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(x, y + 42); ctx.lineTo(x, y + gap - 46); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x - 9, y + gap - 56); ctx.lineTo(x, y + gap - 44); ctx.lineTo(x + 9, y + gap - 56); ctx.stroke();
+    }
+    ctx.restore();
+    text(st, String(i + 1), x, y + 1, 32, { color: "#FFFFFF", weight: 800, alpha: a, role: "badge" });
+    text(st, s, x + 58, y, P ? 42 : 44, { align: "left", weight: i === 3 ? 800 : 600, alpha: a,
+      maxWidth: P ? safe.w - 150 : safe.right - x - 70, role: "step" });
+  });
+}
+function endCard(st, t) {
+  const a = smoothstep(37.3, 37.9, t);
+  if (a <= 0) return;
+  const { ctx, W, H, isPortrait: P } = st;
+  ctx.save(); ctx.globalAlpha = smoothstep(37.0, 37.5, t);
+  ctx.fillStyle = "#FBFBFA"; ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+  const cy = H / 2 - (P ? 60 : 40);
+  text(st, "Công nghệ IH", W / 2, cy - (P ? 40 : 30), P ? 104 : 116, { weight: 800, alpha: a, role: "title" });
+  text(st, "Nhiệt sinh ra từ chính lòng nồi", W / 2, cy + (P ? 70 : 72), P ? 44 : 46, { weight: 500, alpha: a, color: "#4A4D55", role: "subtitle" });
+  ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = "#00B4D8";
+  ctx.fillRect(W / 2 - 60, cy + (P ? 128 : 126), 120, 6); ctx.restore();
+  text(st, "TIGER", W / 2, cy + (P ? 230 : 214), P ? 60 : 60, { weight: 800, alpha: a, letterSpacing: 14, role: "brand" });
+}
+
+// ---------------------------------------------------------------------------
+// Frame
+// ---------------------------------------------------------------------------
+stage.start((t, st) => {
+  const { index: k, progress: p } = resolveScene(t, shots);
+  const { I, ex } = animate(t, k);
+  compose(st, k, p, t);
+  backdrop(st);
+  renderer.render(scene, camera);
+  st.ctx.drawImage(renderer.domElement, 0, 0, st.W, st.H);
+  const { W, H, safe, isPortrait: P } = st;
+  const fade = smoothstep(37.0, 37.4, t);
+
+  if (k === 0) {
+    headline(st, "Nồi cơm thường", 0.15);
+    const plate = project(rig, 1.0, -.2, 1.3, st);
+    callout(st, "MÂM NHIỆT", plate, P ? safe.right - 10 : 1420, P ? 1470 : 780,
+      smoothstep(1.0, 1.6, t), P ? 38 : 40, P ? "right" : "left");
+  }
+  if (k === 1) {
+    headline(st, "Bên trong nồi IH", 6.15);
+    const items = [
+      ["NẮP NỒI", lid, [1.7, .5, 1.1], 7.4],
+      ["LÒNG NỒI", pot, [1.55, 1.5, 1.2], 7.9],
+      ["CUỘN DÂY IH", coilG, [1.3, -.2, .9], 8.4],
+      ["THÂN NỒI", body, [1.85, .6, 1.4], 8.9]
+    ];
+    for (const [name, obj, [x, y, z], t0] of items) {
+      const anchor = project(obj, x, y, z, st);
+      const ly = Math.max(P ? 330 : 190, Math.min(P ? 1440 : 840, anchor[1]));
+      callout(st, name, anchor, P ? safe.right : 1330, ly, smoothstep(t0, t0 + .5, t),
+        P ? 34 : 40, P ? "right" : "left");
+    }
+  }
+  if (k === 2) {
+    headline(st, "Dòng điện tạo ra từ trường", 12.15);
+    acPlot(st, t);
+    if (t > 15.4) legend(st, [["Từ trường", "#FFB000"]], 15.4, P ? 1440 : 700);
+  }
+  if (k === 3) {
+    headline(st, "Dòng điện xoáy làm nồi nóng", 19.15);
+    legend(st, [["Từ trường", "#FFB000"], ["Dòng điện xoáy", "#00E0F0"], ["Nhiệt", "#FF6A1A"]], 19.6);
+  }
+  if (k === 4) {
+    headline(st, "Nhiệt bao quanh hạt gạo", 26.15);
+    const conv = project(pot, 1.5, .66, .03, st);
+    const wall = project(pot, 0, 1.75, 1.99, st);
+    if (P) {
+      callout(st, "ĐỐI LƯU", conv, safe.right, 1410, smoothstep(29.6, 30.2, t), 38, "right");
+      callout(st, "LÒNG NỒI NÓNG ĐỀU", wall, safe.left, 1290, smoothstep(27.0, 27.6, t), 38, "left");
+    } else {
+      callout(st, "LÒNG NỒI NÓNG ĐỀU", wall, 1360, 330, smoothstep(27.0, 27.6, t), 40, "left");
+      callout(st, "ĐỐI LƯU", conv, 1360, 640, smoothstep(29.6, 30.2, t), 40, "left");
+    }
+  }
+  if (k === 5) {
+    if (fade < 1) {
+      st.ctx.save(); st.ctx.globalAlpha = 1 - fade;
+      headline(st, "Nguyên lý IH", 33.15);
+      st.ctx.restore();
+      chain(st, t, fade);
+    }
+    endCard(st, t);
+  }
+  subtitles(st, t);
+});
+</script>
+</body>
+</html>
