@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Hướng dẫn sử dụng nồi cơm điện áp suất IH TIGER JPW-G</title>
+<script src="timeline.js"></script>
+</head>
+<body>
+<script type="module">
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { lerp, smoothstep, TAU } from "/core/runtime/motion.js";
+
+const TL = window.TIMELINE;
+const stage = new ExplainerStage({
+  id: "tiger-jpw-g-howto", title: document.title, duration: TL.duration, fps: 30,
+  bg: "#F4F1EC", events: TL.events,
+  chapters: TL.scenes.map(s => ({ start: s.start, end: s.end, title: s.title }))
+});
+stage.meta.bgm = "minimal_pad";
+
+// ---------------------------------------------------------------------------
+// Assets
+// ---------------------------------------------------------------------------
+const names = new Set(["photo1"]);
+for (const b of TL.beats) {
+  if (b.visual.photo) names.add(b.visual.photo);
+  if (b.visual.img) names.add(b.visual.img);
+}
+const IMG = {};
+await Promise.all([...names].map(n => new Promise((res, rej) => {
+  const im = new Image();
+  im.onload = () => { IMG[n] = im; res(); };
+  im.onerror = () => rej(new Error("missing asset " + n));
+  im.src = `assets/${n}.${n.startsWith("photo") ? "jpg" : "png"}`;
+})));
+await document.fonts.load("700 40px Inter");
+
+// ---------------------------------------------------------------------------
+// Style
+// ---------------------------------------------------------------------------
+const FONT = "Inter, Arial, sans-serif";
+const INK = "#1F1F22", SOFT = "#6B6B70", ACCENT = "#E07B24", WARN = "#D2352B", CARD = "#FFFFFF";
+const PANEL_BUTTONS = {
+  cancel: [.252, .465], keepwarm: [.286, .59], hour: [.40, .671], min: [.471, .671],
+  left: [.546, .675], right: [.619, .671], timer: [.735, .594], start: [.767, .469]
+};
+const PANEL_LABELS = [
+  { keys: ["start"], text: "Start · Nấu cơm", at: [.83, .17] },
+  { keys: ["cancel"], text: "Cancel · Hủy bỏ", at: [.17, .17] },
+  { keys: ["keepwarm"], text: "Keep Warm · Giữ ấm", at: [.2, .86] },
+  { keys: ["timer"], text: "Timer · Hẹn giờ", at: [.8, .86] },
+  { keys: ["hour", "min"], text: "Hour / Min · Giờ / Phút", at: [.3, .95] },
+  { keys: ["left", "right"], text: "◀ ▶ · Chọn menu", at: [.72, .95] }
+];
+
+function text(st, s, x, y, size, o = {}) {
+  return st.drawText(s, x, y, { family: FONT, weight: 700, size, color: INK,
+    align: "left", baseline: "middle", ...o });
+}
+function layout(st) {
+  const { W, H, safe, isPortrait: P } = st;
+  if (P) return {
+    pillY: safe.top + 60, titleY: safe.top + 140, titleSize: 62,
+    card: { x: safe.left, y: safe.top + 230, w: safe.w, h: 960 },
+    capBottom: safe.bottom - 20, capSize: 42, capW: safe.w - 60
+  };
+  // Landscape: picture on the left, the spoken instruction in large type on the right.
+  return {
+    pillY: safe.top + 30, titleY: safe.top + 100, titleSize: 56,
+    card: { x: safe.left, y: safe.top + 165, w: 1080, h: safe.h - 165 },
+    side: { x: safe.left + 1140, y: safe.top + 220, w: safe.w - 1140 },
+    capBottom: safe.bottom - 4, capSize: 38, capW: 1500
+  };
+}
+function roundRect(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+
+// Cover-fit with Ken Burns around a focus point
+function drawCover(ctx, im, box, focus, zoom) {
+  const s = Math.max(box.w / im.width, box.h / im.height) * zoom;
+  const w = im.width * s, h = im.height * s;
+  let x = box.x + box.w / 2 - focus[0] * w, y = box.y + box.h / 2 - focus[1] * h;
+  x = Math.min(box.x, Math.max(box.x + box.w - w, x));
+  y = Math.min(box.y, Math.max(box.y + box.h - h, y));
+  ctx.drawImage(im, x, y, w, h);
+  return { x, y, w, h };
+}
+function drawContain(ctx, im, box, pad, zoom) {
+  const s = Math.min((box.w - pad * 2) / im.width, (box.h - pad * 2) / im.height) * zoom;
+  const w = im.width * s, h = im.height * s;
+  ctx.drawImage(im, box.x + (box.w - w) / 2, box.y + (box.h - h) / 2, w, h);
+}
+
+// ---------------------------------------------------------------------------
+// Visual of one beat inside the card
+// ---------------------------------------------------------------------------
+function drawVisual(st, b, local, alpha, L, full) {
+  const { ctx } = st;
+  const v = b.visual, box = full ? { x: 0, y: 0, w: st.W, h: st.H } : L.card;
+  const dur = Math.max(.5, b.end - b.start);
+  const k = Math.min(1, Math.max(0, local / dur));
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  if (!full) {
+    ctx.shadowColor = "rgba(60,40,20,.16)"; ctx.shadowBlur = 40; ctx.shadowOffsetY = 14;
+    roundRect(ctx, box.x, box.y, box.w, box.h, 28); ctx.fillStyle = CARD; ctx.fill();
+    ctx.shadowColor = "transparent";
+    roundRect(ctx, box.x, box.y, box.w, box.h, 28); ctx.clip();
+  }
+  if (v.photo) {
+    const z = lerp(v.zoom[0], v.zoom[1], smoothstep(0, 1, k));
+    drawCover(ctx, IMG[v.photo], box, v.focus, z);
+  } else if (v.img) {
+    drawContain(ctx, IMG[v.img], box, st.isPortrait ? 46 : 40, 1 + .035 * smoothstep(0, 1, k));
+  } else if (v.panel) {
+    const r = drawCover(ctx, IMG.photo1, box, [.5, .56], st.isPortrait ? 1.0 : 1.0);
+    ctx.restore();
+    panelCallouts(st, b, local, alpha, r, box);
+    return;
+  }
+  ctx.restore();
+}
+function panelCallouts(st, b, local, alpha, r, box) {
+  const { ctx } = st;
+  const on = new Set(b.visual.panel);
+  const P = st.isPortrait;
+  const pt = ([u, v]) => [r.x + u * r.w, r.y + v * r.h];
+  PANEL_LABELS.filter(l => l.keys.some(key => on.has(key))).forEach((l, i) => {
+    const a = alpha * smoothstep(.15 + i * .35, .5 + i * .35, local);
+    if (a <= .01) return;
+    const size = P ? 30 : 34;
+    ctx.save();
+    ctx.font = `700 ${size}px ${FONT}`;
+    const tw = ctx.measureText(l.text).width;
+    const w = tw + 40, h = size + 26;
+    let [lx, ly] = pt(l.at);
+    lx = Math.max(box.x + w / 2 + 16, Math.min(box.x + box.w - w / 2 - 16, lx));
+    ly = Math.max(box.y + h / 2 + 16, Math.min(box.y + box.h - h / 2 - 16, ly));
+    ctx.globalAlpha = a;
+    for (const key of l.keys) {
+      const [bx, by] = pt(PANEL_BUTTONS[key]);
+      const pulse = 1 + .12 * Math.sin(local * 5 + i);
+      ctx.strokeStyle = ACCENT; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(bx, by, r.w * .042 * pulse, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(bx, by + Math.sign(ly - by) * r.w * .045); ctx.lineTo(lx, ly - Math.sign(ly - by) * h / 2); ctx.stroke();
+    }
+    roundRect(ctx, lx - w / 2, ly - h / 2, w, h, h / 2);
+    ctx.fillStyle = ACCENT; ctx.fill();
+    ctx.restore();
+    text(st, l.text, lx, ly + 1, size, { align: "center", color: "#FFFFFF", alpha: a, role: "callout" });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Chrome: header, badges, captions, intro/outro titles
+// ---------------------------------------------------------------------------
+function header(st, scene, sceneIdx, t, L) {
+  const { ctx, safe } = st;
+  const a = smoothstep(scene.start - .2, scene.start + .3, t);
+  const label = /^\d+$/.test(scene.chapter) ? `${scene.chapter} / 08` : scene.chapter;
+  ctx.save();
+  ctx.font = `700 26px ${FONT}`;
+  const w = ctx.measureText(label).width + 36;
+  ctx.globalAlpha = a;
+  roundRect(ctx, safe.left, L.pillY - 22, w, 44, 22); ctx.fillStyle = INK; ctx.fill();
+  ctx.restore();
+  text(st, label, safe.left + 18, L.pillY + 1, 26, { color: "#FFFFFF", alpha: a, role: "chapter" });
+  text(st, scene.title, safe.left, L.titleY, L.titleSize, { weight: 800, alpha: a,
+    maxWidth: safe.w, role: "headline" });
+  ctx.save(); ctx.globalAlpha = a;
+  text(st, "TIGER", safe.right, L.pillY + 1, 30, { align: "right", weight: 800, letterSpacing: 6, alpha: a, role: "brand" });
+  ctx.restore();
+}
+function badge(st, b, t, L) {
+  const a = smoothstep(b.start - .05, b.start + .25, t) * (1 - smoothstep(b.end - .2, b.end, t));
+  if (a <= .01) return;
+  const { ctx } = st;
+  const x = L.side ? L.side.x : L.card.x + 28, y = L.side ? L.side.y - 32 : L.card.y + 28;
+  ctx.save(); ctx.globalAlpha = a;
+  if (b.warn) {
+    ctx.font = `800 30px ${FONT}`;
+    const w = ctx.measureText("Lưu ý").width + 92;
+    roundRect(ctx, x, y, w, 64, 32); ctx.fillStyle = WARN; ctx.fill();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.beginPath(); ctx.moveTo(x + 40, y + 14); ctx.lineTo(x + 62, y + 50); ctx.lineTo(x + 18, y + 50); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = WARN; ctx.fillRect(x + 38.5, y + 25, 3, 13); ctx.fillRect(x + 38.5, y + 41, 3, 4);
+    ctx.restore();
+    text(st, "Lưu ý", x + 76, y + 33, 30, { weight: 800, color: "#FFFFFF", alpha: a, role: "badge" });
+    return;
+  }
+  if (b.step) {
+    ctx.font = `800 30px ${FONT}`;
+    const w = ctx.measureText(`Bước ${b.step}`).width + 48;
+    roundRect(ctx, x, y, w, 64, 32); ctx.fillStyle = ACCENT; ctx.fill();
+    ctx.restore();
+    text(st, `Bước ${b.step}`, x + 24, y + 33, 30, { weight: 800, color: "#FFFFFF", alpha: a, role: "badge" });
+    return;
+  }
+  ctx.restore();
+}
+function wrap(ctx, s, maxW) {
+  const words = s.split(" "), lines = [];
+  let cur = words[0];
+  for (const w of words.slice(1)) {
+    if (ctx.measureText(cur + " " + w).width <= maxW) cur += " " + w; else { lines.push(cur); cur = w; }
+  }
+  lines.push(cur);
+  return lines;
+}
+function sideText(st, b, t, L) {
+  const a = smoothstep(b.start - .05, b.start + .25, t) * (1 - smoothstep(b.end - .2, b.end, t));
+  if (a <= .01) return;
+  const { ctx } = st;
+  const size = 48, lh = size * 1.32;
+  ctx.save();
+  ctx.font = `600 ${size}px ${FONT}`;
+  const lines = wrap(ctx, b.text, L.side.w);
+  ctx.restore();
+  const top = L.side.y + ((b.step || b.warn) ? 86 : 0);
+  ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = b.warn ? WARN : ACCENT;
+  ctx.fillRect(L.side.x, top, 64, 6); ctx.restore();
+  lines.forEach((l, i) => text(st, l, L.side.x, top + 44 + lh * (i + .5), size,
+    { weight: 600, alpha: a, role: "instruction" }));
+}
+function caption(st, b, t, L, onPhoto) {
+  if (L.side && !onPhoto) return sideText(st, b, t, L);
+  if (t < b.start - .05 || t > b.speechEnd + .35) return;
+  const a = smoothstep(b.start - .05, b.start + .15, t) * (1 - smoothstep(b.speechEnd + .15, b.speechEnd + .35, t));
+  const { ctx, W } = st;
+  const size = L.capSize, lh = size * 1.34;
+  ctx.save();
+  ctx.font = `600 ${size}px ${FONT}`;
+  const lines = wrap(ctx, b.text, L.capW);
+  const bw = Math.max(...lines.map(l => ctx.measureText(l).width)) + 60, bh = lines.length * lh + 30;
+  const y0 = L.capBottom - bh;
+  ctx.globalAlpha = a * (onPhoto ? .78 : .92);
+  roundRect(ctx, W / 2 - bw / 2, y0, bw, bh, 18); ctx.fillStyle = "#1E1E21"; ctx.fill();
+  ctx.restore();
+  lines.forEach((l, i) => text(st, l, W / 2, y0 + 15 + lh * (i + .5) + 1, size,
+    { align: "center", weight: 600, color: "#FFFFFF", alpha: a, role: "caption" }));
+}
+function shade(st, strength) {
+  const { ctx, W, H } = st;
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, `rgba(0,0,0,${.5 * strength})`); g.addColorStop(.38, "rgba(0,0,0,0)");
+  g.addColorStop(.62, "rgba(0,0,0,0)"); g.addColorStop(1, `rgba(0,0,0,${.55 * strength})`);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+function introTitle(st, t) {
+  const { safe, isPortrait: P } = st;
+  const a = smoothstep(.3, 1.0, t);
+  const y = safe.top + (P ? 120 : 80);
+  text(st, "HƯỚNG DẪN SỬ DỤNG", safe.left, y, P ? 34 : 32, { color: "#FFFFFF", weight: 700, letterSpacing: 4, alpha: a, role: "eyebrow" });
+  text(st, "Nồi cơm điện áp suất IH", safe.left, y + (P ? 78 : 72), P ? 66 : 72, { color: "#FFFFFF", weight: 800, alpha: a, maxWidth: safe.w, role: "title" });
+  text(st, "TIGER  JPW-G10W / JPW-G18W", safe.left, y + (P ? 150 : 142), P ? 38 : 40, { color: "#FFFFFF", weight: 600, alpha: a, maxWidth: safe.w, role: "model" });
+}
+function outroTitle(st, b, t) {
+  const { W, H, safe, isPortrait: P } = st;
+  const a = smoothstep(b.start + .2, b.start + .8, t);
+  text(st, "TIGER", W / 2, safe.top + (P ? 170 : 120), P ? 92 : 100, { align: "center", color: "#FFFFFF", weight: 800, letterSpacing: 18, alpha: a, role: "brand-end" });
+  text(st, "Nồi cơm điện áp suất IH · JPW-G", W / 2, safe.top + (P ? 270 : 215), P ? 38 : 40, { align: "center", color: "#FFFFFF", weight: 600, alpha: a, maxWidth: safe.w, role: "model-end" });
+}
+function backdrop({ ctx, W, H }) {
+  const g = ctx.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, "#F7F4EF"); g.addColorStop(1, "#ECE6DD");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+
+// ---------------------------------------------------------------------------
+// Frame
+// ---------------------------------------------------------------------------
+const beatAt = t => TL.beats.find(b => t < b.end) || TL.beats[TL.beats.length - 1];
+const FADE = .45;
+stage.start((t, st) => {
+  const L = layout(st);
+  const b = beatAt(t);
+  const i = TL.beats.indexOf(b);
+  const prev = TL.beats[i - 1];
+  const scene = TL.scenes[b.scene];
+  const full = b.scene === 0 || b.scene === TL.scenes.length - 1;
+  const prevFull = prev && (prev.scene === 0 || prev.scene === TL.scenes.length - 1);
+  const local = t - b.start;
+  const same = prev && JSON.stringify(prev.visual) === JSON.stringify(b.visual) && prevFull === full;
+  const mix = prev && !same ? smoothstep(0, FADE, local) : 1;
+
+  backdrop(st);
+  if (prev && mix < 1) {
+    if (prevFull) { drawVisual(st, prev, t - prev.start, 1, L, true); shade(st, 1); }
+    else if (!full) drawVisual(st, prev, t - prev.start, 1 - mix, L, false);
+  }
+  // A repeated visual keeps its motion running from the first beat that showed it.
+  let first = b;
+  for (let j = i - 1; j >= 0 && JSON.stringify(TL.beats[j].visual) === JSON.stringify(b.visual); j--) first = TL.beats[j];
+  const span = { ...b, start: first.start };
+  drawVisual(st, span, t - first.start, full ? mix : mix, L, full);
+  if (full) shade(st, mix);
+  if (!full) {
+    if (prevFull && mix < 1) { st.ctx.save(); st.ctx.globalAlpha = 1 - mix; shade(st, 1); st.ctx.restore(); }
+    header(st, scene, b.scene, t, L);
+    badge(st, b, t, L);
+  } else if (b.scene === 0) introTitle(st, t);
+  else outroTitle(st, TL.beats.find(x => x.scene === b.scene), t);
+  caption(st, b, t, L, full);
+});
+</script>
+</body>
+</html>
