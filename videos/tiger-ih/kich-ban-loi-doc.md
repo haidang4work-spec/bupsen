@@ -1,8 +1,19 @@
 # Kịch bản lời đọc: Công nghệ IH hoạt động như thế nào?
 
 Video dài 48 giây, có cả khổ 16:9 (YouTube) và 9:16 (Shorts/Reels/TikTok).
-Video hiện có phụ đề tiếng Việt, nhạc nền và hiệu ứng âm thanh nhưng **chưa có giọng đọc**.
-Thu giọng theo mốc thời gian bên dưới, mỗi câu khoảng 3 giây.
+Video có giọng đọc AI tiếng Việt (chạy ngoại tuyến, miễn phí), phụ đề, nhạc nền và hiệu ứng âm thanh.
+Nếu muốn thay bằng giọng người thật, thu theo mốc thời gian bên dưới (mỗi câu khoảng 3 giây)
+rồi chạy `tools/remix.sh duong-dan/giong-moi.wav`.
+
+## Giọng đọc AI và ghi nguồn
+
+- Giọng: Piper `vi_VN-vais1000-medium`, tải từ
+  https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-vi_VN-vais1000-medium.tar.bz2
+- Dữ liệu huấn luyện: VAIS-1000, giấy phép CC BY 4.0. Được dùng thương mại nhưng **bắt buộc ghi nguồn**,
+  ví dụ trong mô tả video: "Giọng đọc: Piper vi_VN-vais1000 (dữ liệu VAIS-1000, CC BY 4.0)".
+- **Cần pháp lý kiểm tra:** mô hình được tinh chỉnh từ giọng tiếng Anh Piper "lessac", mà dữ liệu gốc của giọng đó
+  có điều khoản sử dụng riêng. Trước khi đăng video quảng bá chính thức, nên kiểm tra lại hoặc thay bằng giọng người thật.
+- Tạo lại giọng: `python3 tools/gen_voice_piper.py --model <đường dẫn>/vi_VN-vais1000-medium.onnx` rồi chạy `tools/remix.sh`.
 
 | Thời gian | Cảnh | Lời đọc |
 |---|---|---|
