@@ -39,6 +39,18 @@ Cả lòng nồi nóng nhanh và đều, nhiệt bao quanh hạt gạo.
 Nước đối lưu mạnh giúp từng hạt cơm chín đều hơn.
 
 11
-00:00:33,300 --> 00:00:37,000
+00:00:33,200 --> 00:00:35,800
+Lòng nồi còn được phủ thêm một lớp đất nung.
+
+12
+00:00:36,000 --> 00:00:38,500
+Lớp kim loại bên dưới nhận từ trường và sinh nhiệt.
+
+13
+00:00:38,500 --> 00:00:40,900
+Lớp đất nung giữ nhiệt và tỏa nhiệt đều vào hạt gạo.
+
+14
+00:00:41,300 --> 00:00:45,000
 Dòng điện → từ trường → dòng điện xoáy → lòng nồi tự sinh nhiệt.
 

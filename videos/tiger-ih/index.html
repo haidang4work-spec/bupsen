@@ -21,7 +21,9 @@ const shots = [
   { start: 12, end: 19, title: "Dòng điện tạo ra từ trường" },
   { start: 19, end: 26, title: "Dòng điện xoáy" },
   { start: 26, end: 33, title: "Nhiệt bao quanh hạt gạo" },
-  { start: 33, end: 40, title: "Nguyên lý IH" }
+  { start: 33, end: 35.8, title: "Lòng nồi đất nung" },
+  { start: 35.8, end: 41, title: "Các lớp của lòng nồi" },
+  { start: 41, end: 48, title: "Nguyên lý IH" }
 ];
 const captions = [
   { start: 0.3,  end: 3.1,  text: "Nồi cơm thường chỉ có một mâm nhiệt nằm dưới đáy." },
@@ -34,10 +36,13 @@ const captions = [
   { start: 22.6, end: 25.9, text: "Vì vậy chính lòng nồi tự nóng lên, không phải chờ nhiệt truyền từ mâm nhiệt." },
   { start: 26.3, end: 29.6, text: "Cả lòng nồi nóng nhanh và đều, nhiệt bao quanh hạt gạo." },
   { start: 29.6, end: 32.9, text: "Nước đối lưu mạnh giúp từng hạt cơm chín đều hơn." },
-  { start: 33.3, end: 37.0, text: "Dòng điện → từ trường → dòng điện xoáy → lòng nồi tự sinh nhiệt." }
+  { start: 33.2, end: 35.8, text: "Lòng nồi còn được phủ thêm một lớp đất nung." },
+  { start: 36.0, end: 38.5, text: "Lớp kim loại bên dưới nhận từ trường và sinh nhiệt." },
+  { start: 38.5, end: 40.9, text: "Lớp đất nung giữ nhiệt và tỏa nhiệt đều vào hạt gạo." },
+  { start: 41.3, end: 45.0, text: "Dòng điện → từ trường → dòng điện xoáy → lòng nồi tự sinh nhiệt." }
 ];
 const stage = new ExplainerStage({
-  id: "tiger-ih-explainer", title: document.title, duration: 40, fps: 30,
+  id: "tiger-ih-explainer", title: document.title, duration: 48, fps: 30,
   bg: "#F2F2F2", chapters: shots, captions,
   events: [
     { t: 0.5, sfx: "whoosh", gain: .45 }, { t: 1.2, sfx: "riser", gain: .28 },
@@ -48,10 +53,13 @@ const stage = new ExplainerStage({
     ...Array.from({ length: 8 }, (_, i) => ({ t: 12.6 + i * .833, sfx: "data_tick", gain: .22 })),
     { t: 19.0, sfx: "whoosh", gain: .45 }, { t: 20.6, sfx: "riser", gain: .32 },
     { t: 26.0, sfx: "whoosh", gain: .45 }, { t: 27.0, sfx: "chime", gain: .35 },
-    { t: 33.0, sfx: "whoosh", gain: .45 },
-    { t: 33.6, sfx: "pop", gain: .35 }, { t: 34.4, sfx: "pop", gain: .35 },
-    { t: 35.2, sfx: "pop", gain: .35 }, { t: 36.0, sfx: "pop", gain: .35 },
-    { t: 37.5, sfx: "chime", gain: .45 }
+    { t: 33.0, sfx: "whoosh", gain: .45 }, { t: 34.0, sfx: "pop", gain: .35 },
+    { t: 35.8, sfx: "whoosh", gain: .45 }, { t: 36.3, sfx: "click", gain: .4 },
+    { t: 37.2, sfx: "riser", gain: .3 },
+    { t: 41.0, sfx: "whoosh", gain: .45 },
+    { t: 41.6, sfx: "pop", gain: .35 }, { t: 42.4, sfx: "pop", gain: .35 },
+    { t: 43.2, sfx: "pop", gain: .35 }, { t: 44.0, sfx: "pop", gain: .35 },
+    { t: 45.5, sfx: "chime", gain: .45 }
   ]
 });
 stage.meta.bgm = "editorial_pulse";
@@ -227,6 +235,76 @@ lathe(lid, [[0, -.04], [2.42, -.04], [2.47, .06], [2.32, .26], [1.7, .52], [.9, 
 lathe(lid, [[0, .66], [.5, .66], [.5, .74], [0, .74]], accentMat, true, 48);
 
 // ---------------------------------------------------------------------------
+// Earthenware: the pot interior turns terracotta in shot 6; shot 7 is a layer diagram
+// ---------------------------------------------------------------------------
+function clayTexture() {
+  const c = document.createElement("canvas"); c.width = c.height = 256;
+  const x = c.getContext("2d");
+  x.fillStyle = "#9A5233"; x.fillRect(0, 0, 256, 256);
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 2600; i++) {
+    const l = rnd();
+    x.fillStyle = l < .5 ? `rgba(60,25,12,${.12 + .2 * rnd()})` : `rgba(215,150,110,${.1 + .18 * rnd()})`;
+    x.fillRect(rnd() * 256, rnd() * 256, 1 + 2 * rnd(), 1 + 2 * rnd());
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+const clayMap = clayTexture();
+const clayMat = std("#FFFFFF", 0, .92, { map: clayMap, emissive: new THREE.Color("#FF5A14"), emissiveIntensity: 0 });
+// Terracotta lining drawn just inside the pot wall
+const potClay = lathe(pot, [[1.925, 2.3], [1.925, .45], [1.905, .28], [1.835, .145], [1.69, .078], [0, .078]], clayMat);
+
+const layers = group(scene);
+layers.position.set(0, -40, 0);
+const LW = 6.4, LD = 2.6;
+const lyr = {};
+const metalMat = std("#B7BABD", .9, .3, { emissive: new THREE.Color("#FF5A14"), emissiveIntensity: 0 });
+const riceLayerMat = std("#F1E9D6", 0, .85);
+lyr.coil = group(layers);
+for (let i = 0; i < 8; i++) {
+  const w = part(lyr.coil, new THREE.CylinderGeometry(.17, .17, LD, 24), copper, -2.8 + i * .8, 0, 0);
+  w.rotation.x = Math.PI / 2;
+}
+part(lyr.coil, new THREE.BoxGeometry(LW, .16, LD), ferrite, 0, -.36, 0);
+lyr.metal = group(layers);
+part(lyr.metal, new THREE.BoxGeometry(LW, .3, LD), metalMat);
+lyr.clay = group(layers);
+const clayBox = new THREE.BoxGeometry(LW, .5, LD);
+part(lyr.clay, clayBox, clayMat);
+lyr.rice = group(layers);
+part(lyr.rice, new THREE.BoxGeometry(LW, .9, LD), riceLayerMat);
+const grainGeo = new THREE.CapsuleGeometry(.07, .2, 4, 10);
+for (let i = 0; i < 46; i++) {
+  const g = part(lyr.rice, grainGeo, riceLayerMat, -3 + 6 * ((i * .618) % 1), .47, -1.2 + 2.4 * ((i * .381) % 1));
+  g.rotation.set(Math.PI / 2, (i * 1.7) % TAU, 0);
+  g.rotation.z = (i * 2.3) % TAU;
+}
+// Field arcs around each coil conductor pair, passing through the metal layer
+const layerField = group(layers);
+const layerLoops = [];
+for (let i = 0; i < 4; i++) {
+  const cx = -2.4 + i * 1.6, pts = [];
+  for (let j = 0; j <= 64; j++) { const th = TAU * j / 64; pts.push(new V(cx + .62 * Math.cos(th), .25 + .62 * Math.sin(th), LD / 2 + .02)); }
+  const curve = new THREE.CatmullRomCurve3(pts, true);
+  const m = gold.clone();
+  part(layerField, new THREE.TubeGeometry(curve, 96, .03, 8, true), m);
+  layerLoops.push({ curve, m, heads: [0, 1].map(() => arrowHead(layerField, m, .08, .22)) });
+}
+// Even heat arrows from the clay into the rice
+const layerHeat = [];
+for (let i = 0; i < 9; i++) {
+  const g = group(layers);
+  const m = heatMat.clone();
+  part(g, new THREE.CylinderGeometry(.03, .03, .34, 10), m, 0, -.17, 0);
+  arrowHead(g, m, .08, .2);
+  layerHeat.push({ g, m, x: -2.8 + i * .7, off: (i * .37) % 1 });
+}
+
+// ---------------------------------------------------------------------------
 // Physics overlays
 // ---------------------------------------------------------------------------
 // Conventional heat rising from the plate
@@ -347,9 +425,13 @@ function animate(t, k) {
   coilG.position.y = .0 + .0 * ex;
   body.position.y = -1.6 * ex;
   lid.visible = k <= 1;
+  rig.visible = k !== 6;
+  layers.visible = k === 6;
+  potClay.visible = k === 5;
+  if (k === 5) clayMat.emissiveIntensity = 0;
   // Hide the food to show the pot bottom in shot 4
-  food.visible = k !== 3;
-  water.visible = k !== 3;
+  food.visible = k !== 3 && k !== 5;
+  water.visible = k !== 3 && k !== 5;
 
   // Heat field on the pot
   if (k === 0) {
@@ -362,6 +444,8 @@ function animate(t, k) {
   } else if (k === 4) {
     setHeat(y => .78 + .14 * Math.max(0, 1 - y / 2.3));
   } else if (k === 5) {
+    setHeat(() => 0);
+  } else if (k === 7) {
     setHeat(() => .7);
   } else setHeat(() => 0);
 
@@ -420,8 +504,33 @@ function animate(t, k) {
     w.m.opacity = smoothstep(0, .2, f) * (1 - smoothstep(.75, 1, f));
   }
   // Slow turntable in the summary
-  rig.rotation.y = k === 5 ? -.25 * Math.sin((t - 33) * .4) : 0;
+  rig.rotation.y = k === 7 ? -.25 * Math.sin((t - 41) * .4) : 0;
+  if (k === 6) animateLayers(t, I);
   return { I, ex };
+}
+
+function animateLayers(t, I) {
+  const sep = smootherstep(36.1, 37.2, t);
+  lyr.coil.position.y = -.55 - .55 * sep;
+  lyr.metal.position.y = 0;
+  lyr.clay.position.y = .4 + .45 * sep;
+  lyr.rice.position.y = 1.1 + .9 * sep;
+  const dir = I >= 0 ? 1 : -1;
+  for (const L of layerLoops) {
+    L.m.opacity = smoothstep(36.4, 37.0, t) * (.45 + .55 * Math.abs(I));
+    placeAlong(L.curve, L.heads, (t * .15) % 1, dir);
+    L.heads.forEach(h => h.visible = L.m.opacity > .3 && Math.abs(I) > .1);
+  }
+  layerField.position.y = lyr.coil.position.y + .55;
+  // Metal heats first; the clay warms more slowly and then radiates evenly.
+  metalMat.emissiveIntensity = 1.3 * smoothstep(36.8, 37.8, t);
+  clayMat.emissiveIntensity = .3 * smoothstep(37.8, 39.4, t);
+  copper.emissiveIntensity = 0;
+  for (const h of layerHeat) {
+    const f = (t * .6 + h.off) % 1;
+    orient(h.g, new V(h.x, lyr.clay.position.y + .35 + .5 * f, LD / 2 - .3), UP);
+    h.m.opacity = smoothstep(38.6, 39.2, t) * smoothstep(0, .2, f) * (1 - smoothstep(.75, 1, f));
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -491,6 +600,17 @@ function compose(st, k, p, t) {
     frame(st, { yaw: lerp(30, 40, d), pitch: lerp(20, 24, d), target: [0, .8, 0],
       pts: ringPts(rig, [[2.47, -.4], [2.47, 2.4]]),
       cx: P ? W / 2 : 700, cy: P ? 760 : 530, w: P ? safe.w * .95 : 1060, h: P ? 860 : 700 });
+  } else if (k === 5) {
+    frame(st, { yaw: lerp(30, 40, d), pitch: lerp(30, 36, d), target: [0, .8, 0],
+      pts: ringPts(rig, [[2.47, -.4], [2.47, 2.4]]),
+      cx: P ? W / 2 : 640, cy: P ? 760 : 530, w: P ? safe.w * .95 : 1000, h: P ? 860 : 680 });
+  } else if (k === 6) {
+    layers.updateMatrixWorld(true);
+    const box = [];
+    for (const x of [-LW / 2, LW / 2]) for (const y of [-1.4, 2.6]) for (const z of [-LD / 2, LD / 2])
+      box.push(new V(x, y, z).applyMatrix4(layers.matrixWorld));
+    frame(st, { yaw: lerp(28, 20, d), pitch: lerp(20, 14, d), target: [0, -39.4, 0], pts: box,
+      cx: P ? 360 : 640, cy: P ? 880 : 530, w: P ? 580 : 1060, h: P ? 900 : 680 });
   } else {
     frame(st, { yaw: 38, pitch: 22, target: [0, .4, 0],
       pts: ringPts(rig, [[2.47, -1.3], [2.47, 2.4]]),
@@ -552,8 +672,8 @@ function callout(st, s, anchor, x, y, prog, size, align = "left") {
   ctx.font = `800 ${size}px ${FONT}`;
   const sw = ctx.measureText(s).width + 44, sh = size + 24;
   ctx.restore();
-  let ex = align === "left" ? x - 14 : x + 14, ey = y;
-  if (st.isPortrait) {
+  let ex = align === "left" ? x - 14 : align === "right" ? x - sw - 6 : x + 14, ey = y;
+  if (st.isPortrait && Math.abs(anchor[1] - y) > 150) {
     // Vertical layouts: run the leader into the near edge of the strip.
     ex = align === "left" ? x + sw / 2 : align === "right" ? x - sw / 2 : x;
     ey = anchor[1] < y ? y - sh / 2 : y + sh / 2;
@@ -644,7 +764,7 @@ function chain(st, t, fade) {
   const colors = ["#00B4D8", "#F2A900", "#00B4D8", "#FF6A1A"];
   const x = P ? safe.left + 70 : 1090, y0 = P ? 1060 : 230, gap = P ? 112 : 158;
   steps.forEach((s, i) => {
-    const a = smoothstep(33.4 + i * .8, 33.8 + i * .8, t) * (1 - fade);
+    const a = smoothstep(41.4 + i * .8, 41.8 + i * .8, t) * (1 - fade);
     const y = y0 + i * gap;
     ctx.save(); ctx.globalAlpha = a;
     ctx.fillStyle = colors[i];
@@ -661,10 +781,10 @@ function chain(st, t, fade) {
   });
 }
 function endCard(st, t) {
-  const a = smoothstep(37.3, 37.9, t);
+  const a = smoothstep(45.3, 45.9, t);
   if (a <= 0) return;
   const { ctx, W, H, isPortrait: P } = st;
-  ctx.save(); ctx.globalAlpha = smoothstep(37.0, 37.5, t);
+  ctx.save(); ctx.globalAlpha = smoothstep(45.0, 45.5, t);
   ctx.fillStyle = "#FBFBFA"; ctx.fillRect(0, 0, W, H);
   ctx.restore();
   const cy = H / 2 - (P ? 60 : 40);
@@ -686,7 +806,7 @@ stage.start((t, st) => {
   renderer.render(scene, camera);
   st.ctx.drawImage(renderer.domElement, 0, 0, st.W, st.H);
   const { W, H, safe, isPortrait: P } = st;
-  const fade = smoothstep(37.0, 37.4, t);
+  const fade = smoothstep(45.0, 45.4, t);
 
   if (k === 0) {
     headline(st, "Nồi cơm thường", 0.15);
@@ -731,9 +851,29 @@ stage.start((t, st) => {
     }
   }
   if (k === 5) {
+    headline(st, "Lòng nồi đất nung", 33.15);
+    const lining = project(pot, 0, 1.2, 1.925, st);
+    if (P) callout(st, "LỚP ĐẤT NUNG", lining, safe.right, 1300, smoothstep(33.8, 34.4, t), 40, "right");
+    else callout(st, "LỚP ĐẤT NUNG", lining, 1330, 420, smoothstep(33.8, 34.4, t), 40, "left");
+  }
+  if (k === 6) {
+    headline(st, "Các lớp của lòng nồi", 35.95);
+    const items = [
+      ["GẠO & NƯỚC", lyr.rice, [2.6, .2, LD / 2], 36.9],
+      ["LỚP ĐẤT NUNG", lyr.clay, [2.6, 0, LD / 2], 37.2],
+      ["LỚP KIM LOẠI", lyr.metal, [2.6, 0, LD / 2], 37.5],
+      ["CUỘN DÂY IH", lyr.coil, [2.0, 0, LD / 2], 37.8]
+    ];
+    items.forEach(([name, obj, [x, y, z], t0], i) => {
+      const anchor = project(obj, x, y, z, st);
+      if (P) callout(st, name, anchor, safe.right, 720 + i * 118, smoothstep(t0, t0 + .5, t), 32, "right");
+      else callout(st, name, anchor, 1330, Math.max(190, Math.min(840, anchor[1])), smoothstep(t0, t0 + .5, t), 40, "left");
+    });
+  }
+  if (k === 7) {
     if (fade < 1) {
       st.ctx.save(); st.ctx.globalAlpha = 1 - fade;
-      headline(st, "Nguyên lý IH", 33.15);
+      headline(st, "Nguyên lý IH", 41.15);
       st.ctx.restore();
       chain(st, t, fade);
     }
