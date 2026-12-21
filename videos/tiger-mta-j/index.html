@@ -27,6 +27,10 @@ const stage = new ExplainerStage({
 });
 stage.meta.bgm = "editorial_pulse";
 await document.fonts.load("700 40px Inter");
+const PHOTO = await new Promise((res, rej) => {
+  const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error("missing assets/mta-j.jpg"));
+  im.src = "assets/mta-j.jpg";
+});
 
 function sceneAt(t) {
   let k = 0;
@@ -88,14 +92,18 @@ scene.add(bounce);
 // ---------------------------------------------------------------------------
 const std = (color, metalness, roughness, extra = {}) =>
   new THREE.MeshStandardMaterial({ color, metalness, roughness, side: THREE.DoubleSide, ...extra });
-const steelOuter = std("#C9CCD0", .92, .3);
-const steelOuterFade = std("#C9CCD0", .92, .3, { transparent: true });
+const paintMat = std("#EDEDEF", 0, .62);
 const steelInner = std("#E4E6E8", 1, .1);
 const steelCut = std("#9DA1A6", .3, .55);
-const capMat = std("#2C2D31", .1, .55);
-const capFade = std("#2C2D31", .1, .55, { transparent: true });
-const plugMat = std("#6E7075", .1, .6);
-const gasketMat = std("#3A3B3F", 0, .8);
+const whiteCap = std("#F5F5F6", 0, .45);
+const taupe = std("#8E7969", .05, .5);
+const taupeDark = std("#6E5B4E", 0, .7);
+const greyRing = std("#7D8085", 0, .5);
+const cutWhite = std("#D9D9DB", 0, .7);
+const cutTaupe = std("#7A6658", 0, .7);
+// Faded copies for the intact bottle (it dissolves to reveal the cutaway)
+const fadeMats = [];
+const fade = m => { const c = m.clone(); c.transparent = true; fadeMats.push(c); return c; };
 const waterMat = std("#FF9B6A", 0, .1, { transparent: true, opacity: .45, depthWrite: false });
 const waterCut = std("#FF8A55", 0, .6, { transparent: true, opacity: .55, depthWrite: false });
 const glassMat = new THREE.MeshPhysicalMaterial({ color: "#EAF4F8", metalness: 0, roughness: .05,
@@ -132,26 +140,61 @@ function capFaces(parent, pts, mat) {
 const UP = new V(0, 1, 0);
 
 // ---------------------------------------------------------------------------
-// Bottle model (proportions are illustrative; the vacuum gap is drawn wider for clarity)
+// Bottle model, shaped after the MTA-J product photos (white body, white
+// one-touch lid with a carry loop, taupe stopper). The vacuum gap is drawn
+// wider than it is for clarity.
 // ---------------------------------------------------------------------------
-const OUTER = [[0, 0], [.85, 0], [.97, .06], [1.0, .2], [1.0, 5.0], [.96, 5.25], [.82, 5.45], [.8, 5.6],
-  [.75, 5.6], [.77, 5.43], [.91, 5.23], [.95, 5.0], [.95, .22], [.92, .11], [.83, .05], [0, .05]];
-const INNER = [[0, .2], [.72, .2], [.8, .27], [.82, .4], [.82, 4.95], [.78, 5.18], [.68, 5.38], [.66, 5.6],
-  [.61, 5.6], [.63, 5.38], [.73, 5.18], [.77, 4.95], [.77, .42], [.75, .31], [.69, .25], [0, .25]];
-const GAP = [[0, .05], [.83, .05], [.92, .11], [.95, .22], [.95, 5.0], [.91, 5.23], [.77, 5.43], [.75, 5.6],
-  [.66, 5.6], [.68, 5.38], [.78, 5.18], [.82, 4.95], [.82, .4], [.8, .27], [.72, .2], [0, .2]];
-const LIP = [[.61, 5.6], [.8, 5.6], [.8, 5.66], [.61, 5.66]];
-const WATER = [[0, .25], [.69, .25], [.75, .31], [.77, .42], [.77, 4.55], [0, 4.55]];
-const CAP = [[0, 5.66], [.84, 5.66], [.9, 5.74], [.9, 6.45], [.85, 6.55], [0, 6.55]];
-const PLUG = [[0, 5.0], [.55, 5.0], [.59, 5.06], [.59, 5.66], [0, 5.66]];
+const OUTER = [[0, 0], [.86, 0], [.96, .06], [1, .22], [1, 4.0], [.97, 4.18], [.86, 4.32], [.79, 4.42], [.78, 4.75],
+  [.73, 4.75], [.73, 4.44], [.81, 4.3], [.92, 4.16], [.95, 4.0], [.95, .24], [.92, .12], [.84, .05], [0, .05]];
+const INNER = [[0, .2], [.72, .2], [.8, .27], [.82, .4], [.82, 3.92], [.78, 4.12], [.68, 4.3], [.66, 4.75],
+  [.61, 4.75], [.63, 4.3], [.73, 4.12], [.77, 3.92], [.77, .42], [.75, .31], [.69, .25], [0, .25]];
+const GAP = [[0, .05], [.84, .05], [.92, .12], [.95, .24], [.95, 4.0], [.92, 4.16], [.81, 4.3], [.73, 4.44], [.73, 4.75],
+  [.66, 4.75], [.68, 4.3], [.78, 4.12], [.82, 3.92], [.82, .4], [.8, .27], [.72, .2], [0, .2]];
+const LIP = [[.61, 4.75], [.78, 4.75], [.78, 4.8], [.61, 4.8]];
+const WATER = [[0, .25], [.69, .25], [.75, .31], [.77, .42], [.77, 3.6], [0, 3.6]];
+const COLLAR = [[.62, 4.84], [.62, 4.8], [.8, 4.8], [.8, 4.19], [1.0, 4.19], [1.0, 4.84]];
+const PLUG = [[0, 4.25], [.55, 4.25], [.59, 4.3], [.59, 4.84], [0, 4.84]];
+const SPOUT = [[0, 4.84], [.42, 4.84], [.42, 5.06], [.38, 5.1], [0, 5.1]];
+const LID = [[.9, 4.84], [.99, 4.84], [1.0, 4.9], [.99, 5.25], [.93, 5.5], [.82, 5.62], [0, 5.62],
+  [0, 5.54], [.78, 5.54], [.86, 5.45], [.91, 5.25], [.92, 4.9]];
+const FRONT = 40 * deg;                       // the side that faces the camera
+const BACK = FRONT + Math.PI;                 // hinge side
+const HINGE = new V(Math.sin(BACK), 4.86, Math.cos(BACK));
+const HINGE_AXIS = new V(Math.cos(BACK), 0, -Math.sin(BACK));   // up × radial: positive angle lifts the front
+
+// Carry loop: a flat rounded strap standing on the lid, facing the camera
+function loopGeo() {
+  const rr = (s, x0, y0, x1, y1, r) => {
+    s.moveTo(x0 + r, y0); s.lineTo(x1 - r, y0); s.quadraticCurveTo(x1, y0, x1, y0 + r);
+    s.lineTo(x1, y1 - r); s.quadraticCurveTo(x1, y1, x1 - r, y1); s.lineTo(x0 + r, y1);
+    s.quadraticCurveTo(x0, y1, x0, y1 - r); s.lineTo(x0, y0 + r); s.quadraticCurveTo(x0, y0, x0 + r, y0);
+  };
+  const shape = new THREE.Shape(); rr(shape, -.5, 5.45, .5, 6.45, .22);
+  const hole = new THREE.Path(); rr(hole, -.33, 5.68, .33, 6.28, .13);
+  shape.holes.push(hole);
+  const g = new THREE.ExtrudeGeometry(shape, { depth: .3, bevelEnabled: true, bevelThickness: .04, bevelSize: .04, bevelSegments: 3, curveSegments: 16 });
+  g.translate(0, 0, -.15);
+  return g;
+}
+const LOOP = loopGeo();
+function addLoop(parent, mat) { const m = part(parent, LOOP, mat); m.rotation.y = FRONT; return m; }
+function addButton(parent, disc, ring) {
+  const g = group(parent);
+  part(g, new THREE.CylinderGeometry(.25, .25, .06, 48), disc, 0, 0, 0);
+  const r = part(g, new THREE.TorusGeometry(.26, .035, 12, 48), ring, 0, .02, 0);
+  r.rotation.x = Math.PI / 2;
+  g.position.set(1.0 * Math.sin(FRONT), 4.52, 1.0 * Math.cos(FRONT));
+  g.quaternion.setFromUnitVectors(UP, new V(Math.sin(FRONT), 0, Math.cos(FRONT)));
+  return g;
+}
 
 const rig = group(scene);
 // Cut bottle
 const cutB = group(rig);
 const bodyCut = group(cutB), capCut = group(cutB), waterG = group(cutB), vacG = group(cutB), airG = group(cutB);
-lathe(bodyCut, OUTER, steelOuter);
+lathe(bodyCut, OUTER, paintMat);
 lathe(bodyCut, INNER, steelInner);
-lathe(bodyCut, LIP, steelOuter);
+lathe(bodyCut, LIP, steelInner);
 capFaces(bodyCut, OUTER, steelCut);
 capFaces(bodyCut, INNER, steelCut);
 capFaces(bodyCut, LIP, steelCut);
@@ -160,31 +203,44 @@ vacFaces.forEach(m => { m.renderOrder = 2; m.position.z += .002; });
 vacFaces[1].position.set(.002, 0, 0);
 lathe(waterG, WATER, waterMat);
 capFaces(waterG, WATER, waterCut);
-lathe(capCut, CAP, capMat);
-lathe(capCut, PLUG, plugMat);
-capFaces(capCut, CAP, std("#4A4B50", 0, .7));
-capFaces(capCut, PLUG, std("#8A8C91", 0, .7));
-const gasket = part(capCut, new THREE.TorusGeometry(.6, .035, 12, 96, CUT_LEN), gasketMat, 0, 5.5, 0);
-gasket.rotation.set(Math.PI / 2, 0, CUT_START - Math.PI / 2);
+// Lid unit: collar, taupe stopper with gaskets, and the hinged lid with its loop
+lathe(capCut, COLLAR, whiteCap);
+capFaces(capCut, COLLAR, cutWhite);
+lathe(capCut, PLUG, taupe);
+capFaces(capCut, PLUG, cutTaupe);
+lathe(capCut, SPOUT, taupe);
+capFaces(capCut, SPOUT, cutTaupe);
+for (const y of [4.42, 4.66]) {
+  const gk = part(capCut, new THREE.TorusGeometry(.6, .035, 12, 96, CUT_LEN), taupeDark, 0, y, 0);
+  gk.rotation.set(Math.PI / 2, 0, CUT_START - Math.PI / 2);
+}
+const lidPivot = group(capCut);
+lidPivot.position.copy(HINGE);
+const lidG = group(lidPivot);
+lidG.position.copy(HINGE).multiplyScalar(-1);
+lathe(lidG, LID, whiteCap);
+capFaces(lidG, LID, cutWhite);
+addLoop(lidG, whiteCap);
+function setLid(open) { lidPivot.quaternion.setFromAxisAngle(HINGE_AXIS, 1.85 * open); }
 
 // Air molecules in the gap, drawn on the two cut faces
 const air = [];
 for (let i = 0; i < 44; i++) {
   const plane = i % 2;
   const r = .84 + .09 * ((i * .618) % 1);
-  const y = .35 + 4.5 * ((i * .381 + .07) % 1);
+  const y = .35 + 3.6 * ((i * .381 + .07) % 1);
   const m = part(airG, new THREE.SphereGeometry(.028, 10, 8), airMat.clone());
   air.push({ m, plane, r, y, ph: i * 1.7 });
 }
 
-// Intact bottle for the hook and the outro
+// Intact bottle for the hook
 const fullB = group(rig);
-lathe(fullB, OUTER, steelOuterFade, false);
-lathe(fullB, LIP, steelOuterFade, false);
-lathe(fullB, CAP, capFade, false);
-// Brand band on the intact bottle
-const bandMat = std("#2C2D31", .2, .5, { transparent: true });
-lathe(fullB, [[1.003, .55], [1.003, .62]], bandMat, false);
+lathe(fullB, OUTER, fade(paintMat), false);
+lathe(fullB, [[1.003, .2], [1.003, .23]], fade(std("#C9CACD", 0, .6)), false);   // base seam
+lathe(fullB, COLLAR, fade(whiteCap), false);
+lathe(fullB, LID, fade(whiteCap), false);
+addLoop(fullB, fade(whiteCap));
+addButton(fullB, fade(whiteCap), fade(greyRing));
 
 // Escaping heat at the mouth (cap scene)
 const escape = group(cutB);
@@ -196,7 +252,7 @@ for (let i = 0; i < 9; i++) {
   const head = new THREE.ConeGeometry(.06, .16, 16); head.translate(0, .03, 0);
   part(g, head, m);
   const a = CUT_START + .25 + (CUT_LEN - .5) * ((i * .37) % 1);
-  escapers.push({ g, m, x: .45 * ((i % 3) / 2) * Math.sin(a), z: .45 * ((i % 3) / 2) * Math.cos(a), off: (i * .29) % 1 });
+  escapers.push({ g, m, x: .32 * ((i % 3) / 2) * Math.sin(a), z: .32 * ((i % 3) / 2) * Math.cos(a), off: (i * .29) % 1 });
 }
 
 // Plain glass cup for the "three paths" scene
@@ -255,7 +311,7 @@ function project(obj, x, y, z, st) {
 // ---------------------------------------------------------------------------
 // 3D animation per scene
 // ---------------------------------------------------------------------------
-const is3D = k => ["hook", "paths", "inside", "cap", "outro"].includes(KEYS[k]);
+const is3D = k => ["hook", "paths", "inside", "cap"].includes(KEYS[k]);
 function animate3D(t, k, st) {
   const K = KEYS[k], P = st.isPortrait, { W, safe } = st;
   const b = B[k];
@@ -263,7 +319,7 @@ function animate3D(t, k, st) {
   cup.visible = K === "paths";
   ground.visible = is3D(k);
   rig.rotation.y = 0;
-  capCut.position.y = 0; capCut.rotation.y = 0;
+  capCut.position.y = 0; capCut.rotation.y = 0; setLid(0);
   escape.visible = false;
   airG.visible = false;
   vacMat.opacity = 0;
@@ -275,7 +331,7 @@ function animate3D(t, k, st) {
     fullA = 1 - rev;
     vacMat.opacity = .55 * smoothstep(b[1] + .9, b[1] + 1.6, t) * (.8 + .2 * Math.sin(t * 4));
     rig.rotation.y = lerp(-.5 + .12 * (t - TL.scenes[k].start), 0, rev);
-    frame(st, { yaw: 40, pitch: lerp(14, 20, rev), target: [0, 3.2, 0], pts: ringPts(rig, [[1, 0], [1, 6.55]]),
+    frame(st, { yaw: 40, pitch: lerp(14, 20, rev), target: [0, 3.2, 0], pts: ringPts(rig, [[1, 0], [1, 6.5]]),
       cx: P ? W / 2 : 760, cy: P ? 740 : 500, w: P ? 460 : 440, h: P ? 820 : 640 });
   } else if (K === "inside") {
     fullA = 0;
@@ -291,24 +347,23 @@ function animate3D(t, k, st) {
       a.m.material.opacity = smoothstep(b[0] + .3, b[0] + 1.0, t) * (1 - smoothstep(.75, 1, pump));
       a.m.visible = a.m.material.opacity > .01;
     });
-    frame(st, { yaw: 42, pitch: 16, target: [0, 3.4, 0], pts: ringPts(rig, [[1, 0], [1, 7.9]]),
+    frame(st, { yaw: 42, pitch: 16, target: [0, 3.4, 0], pts: ringPts(rig, [[1, 0], [1, 7.8]]),
       cx: P ? W * .42 : 640, cy: P ? 860 : 510, w: P ? 460 : 420, h: P ? 1040 : 660 });
   } else if (K === "cap") {
     fullA = 0;
     vacMat.opacity = .35;
     const close = smootherstep(b[0] + 1.4, b[0] + 2.6, t);
-    capCut.position.y = 1.5 * (1 - close);
-    capCut.rotation.y = -1.6 * (1 - close);
+    setLid(1 - close);
     escape.visible = true;
     for (const e of escapers) {
       const f = (t * .7 + e.off) % 1;
-      const top = lerp(7.4, 4.95, close);
-      const y = 4.6 + (top - 4.6) * f;
+      const top = lerp(6.6, 4.3, close);
+      const y = 3.7 + (top - 3.7) * f;
       e.g.position.set(e.x, y, e.z);
       e.m.opacity = smoothstep(0, .15, f) * (1 - smoothstep(.7, 1, f)) * (1 - .85 * close);
     }
-    frame(st, { yaw: 40, pitch: 22, target: [0, 5.4, 0], pts: ringPts(rig, [[1, 3.6], [1, 8.2]]),
-      cx: P ? W / 2 : 700, cy: P ? 760 : 560, w: P ? 640 : 620, h: P ? 820 : 760 });
+    frame(st, { yaw: 40, pitch: 20, target: [0, 4.6, 0], pts: ringPts(rig, [[1, 2.6], [1, 7.4]]),
+      cx: P ? W / 2 : 700, cy: P ? 760 : 520, w: P ? 600 : 560, h: P ? 820 : 660 });
   } else if (K === "outro") {
     fullA = 1;
     rig.rotation.y = -.4 + .1 * (t - TL.scenes[k].start);
@@ -321,8 +376,7 @@ function animate3D(t, k, st) {
   }
   fullB.visible = fullA > .01;
   cutB.visible = fullA < .99;
-  steelOuterFade.opacity = fullA; capFade.opacity = fullA; bandMat.opacity = fullA;
-  steelOuterFade.depthWrite = capFade.depthWrite = fullA > .98;
+  for (const m of fadeMats) { m.opacity = fullA; m.depthWrite = fullA > .98; }
 }
 
 // ---------------------------------------------------------------------------
@@ -819,13 +873,13 @@ function drawInside(st, t, k) {
   const b = B[k];
   const x = P ? safe.right : 1180, size = P ? 32 : 38, al = P ? "right" : "left";
   const items = [
-    ["NẮP", capCut, [.7, 6.1, 0], b[0] + .9, P ? 360 : 230],
+    ["NẮP", lidG, [.4, 5.6, .05], b[0] + .9, P ? 360 : 230],
     ["VỎ NGOÀI · THÉP KHÔNG GỈ", bodyCut, [.975, 2.2, 0], b[0] + 1.3, P ? 1290 : 640],
     ["RUỘT TRONG · THÉP KHÔNG GỈ", bodyCut, [.795, 3.3, 0], b[0] + 1.7, P ? 1180 : 520],
   ];
   for (const [s, obj, [px, py, pz], t0, y] of items)
     callout(st, s, project(obj, px, py, pz, st), x, y, smoothstep(t0, t0 + .5, t), size, al);
-  callout(st, "LỚP CHÂN KHÔNG", project(vacG, .885, 4.2, .01, st), x, P ? 1400 : 400,
+  callout(st, "LỚP CHÂN KHÔNG", project(vacG, .885, 3.2, .01, st), x, P ? 1400 : 400,
     smoothstep(b[1] + 2.0, b[1] + 2.5, t), size, al);
 }
 function drawCap(st, t, k) {
@@ -833,16 +887,27 @@ function drawCap(st, t, k) {
   const b = B[k];
   const close = smootherstep(b[0] + 1.4, b[0] + 2.6, t);
   const x = P ? safe.right : 1260, size = P ? 38 : 42, al = P ? "right" : "left";
-  callout(st, "MIỆNG BÌNH", project(bodyCut, .62, 5.62, .02, st), x, P ? 1300 : 640,
+  callout(st, "MIỆNG BÌNH", project(bodyCut, .64, 4.78, .02, st), x, P ? 1300 : 640,
     smoothstep(b[0] + .3, b[0] + .8, t) * (1 - close), size, al, "#E2531A");
-  callout(st, "NẮP ĐẬY KÍN", project(capCut, .88, 6.2, .02, st), x, P ? 1300 : 420,
+  callout(st, "NẮP ĐẬY KÍN", project(lidG, .7, 5.45, .02, st), x, P ? 1300 : 420,
     smoothstep(b[0] + 2.5, b[0] + 3.0, t), size, al);
 }
 function drawOutro(st, t, k) {
   const { ctx, W, safe, isPortrait: P } = st;
   const s0 = TL.scenes[k].start;
   const a = smoothstep(s0 + .3, s0 + .9, t);
-  const x = P ? W / 2 : 1300, y = P ? 1300 : 430, al = P ? "center" : "center";
+  // Product photo on a white card
+  const ph = P ? 860 : 760, pw = ph * PHOTO.width / PHOTO.height;
+  const card = P ? { x: W / 2 - 230, y: 250, w: 460, h: 940 } : { x: 380, y: 170, w: 460, h: 840 };
+  const pa = smoothstep(s0, s0 + .5, t), zoom = 1 + .03 * (t - s0) / 6;
+  ctx.save(); ctx.globalAlpha = pa;
+  ctx.shadowColor = "rgba(0,0,0,.12)"; ctx.shadowBlur = 40; ctx.shadowOffsetY = 12;
+  ctx.fillStyle = "#FFFFFF"; ctx.beginPath(); ctx.roundRect(card.x, card.y, card.w, card.h, 26); ctx.fill();
+  ctx.shadowColor = "transparent";
+  const cx = card.x + card.w / 2, cy = card.y + card.h / 2;
+  ctx.drawImage(PHOTO, cx - pw * zoom / 2, cy - ph * zoom / 2, pw * zoom, ph * zoom);
+  ctx.restore();
+  const x = P ? W / 2 : 1300, y = P ? 1300 : 430;
   text(st, "TIGER", x, y, P ? 100 : 120, { weight: 800, alpha: a, letterSpacing: 18, role: "brand" });
   ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = CYAN; ctx.fillRect(x - 60, y + 80, 120, 6); ctx.restore();
   text(st, "Bình giữ nhiệt chân không", x, y + 150, P ? 44 : 48, { weight: 700, alpha: a, role: "subtitle" });

@@ -5,7 +5,8 @@ Thời lượng: 1:18. Hai bản: 9:16 (dọc) và 16:9 (ngang).
 ## Nguồn nội dung
 - Thông số do TIGER cung cấp: thép không gỉ sáng bóng; giữ nóng 86°C sau 1 giờ, 68°C sau 6 giờ; giữ lạnh 8°C sau 6 giờ; công nghệ Super Clean Plus (bề mặt trong đánh bóng siêu mịn, chống bám bẩn, chống hoen gỉ).
 - Phần nguyên lý (dẫn nhiệt, đối lưu, bức xạ, vai trò của chân không và bề mặt sáng bóng) là kiến thức vật lý chung.
-- Mô hình 3D là minh họa, không phải bản vẽ kỹ thuật của MTA-J. Lớp chân không được vẽ dày hơn thực tế để dễ nhìn. Hình dáng bình và nắp là dáng chung, cần thay bằng dáng thật nếu có ảnh sản phẩm.
+- Mô hình 3D dựng theo ảnh sản phẩm MTA-J (thân trắng, nắp bật một chạm có quai xách, nút chặn màu nâu nhạt), nhưng vẫn là minh họa, không phải bản vẽ kỹ thuật. Lớp chân không được vẽ dày hơn thực tế để dễ nhìn. Cấu tạo bên trong nắp được giản lược.
+- Cảnh kết dùng ảnh sản phẩm `assets/mta-j.jpg` do TIGER cung cấp.
 - Trên màn hình có ghi chú "Theo thông số của nhà sản xuất". Nếu có điều kiện đo (nhiệt độ nước ban đầu, nhiệt độ phòng), nên bổ sung.
 - **Cần bộ phận sản phẩm của TIGER duyệt lại nội dung trước khi phát hành.**
 
