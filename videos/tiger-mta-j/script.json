@@ -1,0 +1,118 @@
+{
+ "scenes": [
+  {
+   "key": "hook",
+   "title": "Vì sao nước vẫn nóng?"
+  },
+  {
+   "key": "paths",
+   "title": "Nhiệt thoát ra theo ba đường"
+  },
+  {
+   "key": "inside",
+   "title": "Bên trong bình MTA-J"
+  },
+  {
+   "key": "vacuum",
+   "title": "Chân không chặn dẫn nhiệt và đối lưu"
+  },
+  {
+   "key": "rays",
+   "title": "Bề mặt sáng bóng hạn chế bức xạ"
+  },
+  {
+   "key": "cap",
+   "title": "Nắp đậy kín"
+  },
+  {
+   "key": "result",
+   "title": "Hiệu quả giữ nhiệt"
+  },
+  {
+   "key": "clean",
+   "title": "Super Clean Plus"
+  },
+  {
+   "key": "outro",
+   "title": "TIGER MTA-J"
+  }
+ ],
+ "beats": [
+  {
+   "scene": 0,
+   "text": "Rót nước nóng vào bình giữ nhiệt Tiger MTA-J. Sáu tiếng sau, nước vẫn còn khoảng sáu mươi tám độ.",
+   "say": "Rót nước nóng vào bình giữ nhiệt Tai gơ em tê a gi. Sáu tiếng sau, nước vẫn còn khoảng sáu mươi tám độ."
+  },
+  {
+   "scene": 0,
+   "text": "Bí mật nằm ở một lớp mà bạn không nhìn thấy: lớp chân không."
+  },
+  {
+   "scene": 1,
+   "text": "Nhiệt luôn tìm cách thoát ra ngoài theo ba con đường."
+  },
+  {
+   "scene": 1,
+   "text": "Dẫn nhiệt: nhiệt truyền trực tiếp qua thành cốc."
+  },
+  {
+   "scene": 1,
+   "text": "Đối lưu: không khí nóng bốc lên và mang nhiệt đi."
+  },
+  {
+   "scene": 1,
+   "text": "Bức xạ: nhiệt phát ra dưới dạng tia hồng ngoại."
+  },
+  {
+   "scene": 2,
+   "text": "Bình MTA-J có hai lớp thành bằng thép không gỉ.",
+   "say": "Bình em tê a gi có hai lớp thành bằng thép không gỉ."
+  },
+  {
+   "scene": 2,
+   "text": "Không khí giữa hai lớp được rút ra, tạo thành lớp chân không."
+  },
+  {
+   "scene": 3,
+   "text": "Dẫn nhiệt và đối lưu đều cần các phân tử để truyền nhiệt."
+  },
+  {
+   "scene": 3,
+   "text": "Trong lớp chân không gần như không còn phân tử nào, nên nhiệt không có đường để đi qua."
+  },
+  {
+   "scene": 4,
+   "text": "Còn bức xạ thì sao?"
+  },
+  {
+   "scene": 4,
+   "text": "Bề mặt thép không gỉ sáng bóng phản xạ phần lớn tia nhiệt trở lại bên trong."
+  },
+  {
+   "scene": 5,
+   "text": "Miệng bình là nơi nhiệt dễ thoát ra nhất, vì vậy hãy luôn đậy kín nắp."
+  },
+  {
+   "scene": 6,
+   "text": "Với nước nóng, bình còn khoảng tám mươi sáu độ sau một giờ, và sáu mươi tám độ sau sáu giờ."
+  },
+  {
+   "scene": 6,
+   "text": "Với nước lạnh, bình vẫn giữ khoảng tám độ sau sáu giờ."
+  },
+  {
+   "scene": 7,
+   "text": "Bên trong bình là công nghệ Super Clean Plus.",
+   "say": "Bên trong bình là công nghệ Xu pơ Clin Plớt."
+  },
+  {
+   "scene": 7,
+   "text": "Bề mặt được đánh bóng siêu mịn, giúp chống bám bẩn và chống hoen gỉ."
+  },
+  {
+   "scene": 8,
+   "text": "Bình giữ nhiệt chân không Tiger MTA-J.",
+   "say": "Bình giữ nhiệt chân không Tai gơ em tê a gi."
+  }
+ ]
+}
