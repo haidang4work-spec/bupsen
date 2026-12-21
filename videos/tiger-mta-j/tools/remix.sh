@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Mix voice + music + sound effects to -14 LUFS and put the audio into both MP4s.
-# Reads out/tiger-mta-j-*.silent.mp4 (picture from build-film) and writes out/tiger-jpw-g-*.mp4.
+# Reads out/tiger-mta-j-*.silent.mp4 (picture from build-film) and writes out/tiger-mta-j-*.mp4.
 # Usage: tools/remix.sh [voice.wav]   (default: out/voice.wav)
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
