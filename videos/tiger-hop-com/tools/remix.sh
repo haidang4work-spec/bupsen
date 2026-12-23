@@ -28,6 +28,7 @@ mv "$TMP/mix2.wav" "$TMP/mix.wav"
 
 for f in tiger-hop-com-9x16 tiger-hop-com-16x9; do
   src="$DIR/out/$f.silent.mp4"; [ -f "$src" ] || src="$DIR/out/$f.mp4"
+  [ -f "$src" ] || { echo "skip $f (no picture yet)"; continue; }
   ffmpeg -loglevel error -y -i "$src" -i "$TMP/mix.wav" \
     -map 0:v -map 1:a -c:v copy -c:a aac -b:a 192k -shortest "$TMP/$f.mp4"
   mv "$TMP/$f.mp4" "$DIR/out/$f.mp4"
