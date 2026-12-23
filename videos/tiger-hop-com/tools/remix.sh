@@ -16,7 +16,7 @@ DUR=$(node -e '
   console.log(t.duration);
 ' "$DIR/timeline.js" "$TMP/events.json")
 
-python3 "$ENGINE/core/audio/mix_master.py" --duration "$DUR" --bgm minimal_pad --bgm-gain .22 \
+python3 "$DIR/tools/mix.py" "$ENGINE/core/audio/mix_master.py" --duration "$DUR" --bgm minimal_pad --bgm-gain .22 \
   --events-json "$TMP/events.json" --voice "$VOICE" --out "$TMP/mix.wav"
 
 # Lay the natural sounds (pouring, drips, lids) under the voice, then set the level again
