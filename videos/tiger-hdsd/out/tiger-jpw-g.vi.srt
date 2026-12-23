@@ -1,0 +1,199 @@
+1
+00:00:01,000 --> 00:00:04,695
+Hướng dẫn sử dụng nồi cơm điện áp suất IH TIGER, dòng JPW-G.
+
+2
+00:00:04,945 --> 00:00:09,057
+Video này hướng dẫn bạn cách nấu cơm, giữ ấm, hẹn giờ và vệ sinh nồi.
+
+3
+00:00:09,857 --> 00:00:12,460
+Trước tiên, hãy làm quen với các bộ phận của nồi.
+
+4
+00:00:12,710 --> 00:00:16,835
+Phía trên có nắp nồi, lỗ thoát hơi và nút chốt đậy. Nhấn nút chốt đậy để mở nắp.
+
+5
+00:00:17,085 --> 00:00:20,814
+Bên trong là lòng nồi và nắp trong. Cả hai đều tháo ra được để vệ sinh.
+
+6
+00:00:21,064 --> 00:00:25,037
+Lòng nồi có lớp phủ tương tự nồi đất, cho cơm ngon gần giống cơm nấu nồi đất.
+
+7
+00:00:25,837 --> 00:00:30,915
+Nồi đi kèm vá xới cơm, muôi và cốc đong. Vá xới cơm có thể cắm vào chỗ để bên hông nồi.
+
+8
+00:00:31,165 --> 00:00:35,185
+Một cốc đong khoảng 0,18 lít, tương đương khoảng 150 gam gạo.
+
+9
+00:00:35,985 --> 00:00:37,624
+Đây là bảng điều khiển của nồi.
+
+10
+00:00:37,874 --> 00:00:40,420
+Nút Start để bắt đầu nấu. Nút Cancel để hủy bỏ.
+
+11
+00:00:40,670 --> 00:00:43,424
+Nút Keep Warm để giữ ấm. Nút Timer để nấu hẹn giờ.
+
+12
+00:00:43,674 --> 00:00:47,624
+Nút Hour và Min để chỉnh giờ và phút. Hai nút mũi tên dùng để chọn menu.
+
+13
+00:00:47,874 --> 00:00:51,696
+Trước khi dùng lần đầu, hãy rửa sạch lòng nồi, nắp trong và các phụ kiện.
+
+14
+00:00:52,496 --> 00:00:53,823
+Cắm phích cắm vào ổ điện.
+
+15
+00:00:54,073 --> 00:00:57,092
+Nhấn nút Hour hoặc Min để vào chế độ cài đặt thời gian.
+
+16
+00:00:57,342 --> 00:01:00,897
+Nhấn Hour để chỉnh giờ, Min để chỉnh phút. Nhấn giữ để chỉnh nhanh hơn.
+
+17
+00:01:01,147 --> 00:01:04,830
+Nhấn Start để hoàn tất. Đồng hồ hiển thị theo định dạng 24 giờ.
+
+18
+00:01:05,630 --> 00:01:08,825
+Bước một: dùng cốc đong kèm theo để đong gạo, gạt ngang miệng cốc.
+
+19
+00:01:09,075 --> 00:01:13,525
+Bước hai: vo gạo bằng nước lạnh, thay nước hai đến ba lần cho đến khi nước không còn đục.
+
+20
+00:01:13,775 --> 00:01:18,536
+Không vo gạo hay thêm nước nóng từ khoảng 35 độ C trở lên, vì cơm sẽ kém ngon.
+
+21
+00:01:18,786 --> 00:01:23,479
+Bước ba: đặt lòng nồi trên mặt phẳng, dàn đều gạo, rồi thêm nước theo vạch chia trong lòng nồi.
+
+22
+00:01:23,729 --> 00:01:26,297
+Bước bốn: lau khô các giọt nước bên ngoài lòng nồi.
+
+23
+00:01:26,547 --> 00:01:30,207
+Đặt lòng nồi vào thân nồi, đóng chặt nắp bằng cả hai tay và cắm điện.
+
+24
+00:01:30,457 --> 00:01:33,606
+Bước năm: nhấn nút mũi tên trái hoặc phải để chọn menu.
+
+25
+00:01:33,856 --> 00:01:37,582
+Ví dụ chọn Plain để nấu gạo trắng thông thường, hoặc Quick để nấu nhanh.
+
+26
+00:01:37,832 --> 00:01:41,805
+Bước sáu: nhấn Start. Màn hình hiển thị thời gian còn lại cho đến khi cơm chín.
+
+27
+00:01:42,055 --> 00:01:45,750
+Trong khi nấu, tuyệt đối không mở nắp, không để mặt và tay gần lỗ thoát hơi.
+
+28
+00:01:46,000 --> 00:01:50,066
+Khi cơm chín, nồi phát tiếng bíp và tự chuyển sang giữ ấm. Hãy xới tơi cơm ngay.
+
+29
+00:01:50,866 --> 00:01:54,282
+Sau khi nấu xong, nồi tự động giữ ấm và đèn Keep Warm sáng.
+
+30
+00:01:54,532 --> 00:01:58,342
+Nhấn nút Hour để xem số giờ đã giữ ấm, tối đa 24 giờ.
+
+31
+00:01:58,592 --> 00:02:03,251
+Không nên giữ ấm quá 24 giờ, vì cơm có thể bị khô, đổi màu hoặc có mùi.
+
+32
+00:02:03,501 --> 00:02:06,452
+Nhấn Cancel để tắt giữ ấm. Nhấn Keep Warm để giữ ấm lại.
+
+33
+00:02:06,702 --> 00:02:10,792
+Muốn hâm nóng cơm, hãy đánh tơi cơm và rưới đều một đến hai muỗng canh nước.
+
+34
+00:02:11,042 --> 00:02:15,537
+Khi đèn giữ ấm đang sáng, nhấn Start. Hâm xong, nồi phát tiếng bíp và tiếp tục giữ ấm.
+
+35
+00:02:16,337 --> 00:02:19,045
+Chức năng hẹn giờ giúp cơm chín đúng lúc bạn muốn ăn.
+
+36
+00:02:19,295 --> 00:02:22,917
+Chuẩn bị gạo và nước như khi nấu thường, đặt lòng nồi vào và đóng nắp.
+
+37
+00:02:23,167 --> 00:02:26,363
+Chọn menu, rồi nhấn nút Timer để chọn Timer 1 hoặc Timer 2.
+
+38
+00:02:26,613 --> 00:02:29,123
+Nhấn Hour và Min để đặt thời điểm muốn cơm chín.
+
+39
+00:02:29,373 --> 00:02:32,963
+Nhấn Start một lần để hoàn tất. Chỉ nên hẹn giờ trong vòng 12 giờ.
+
+40
+00:02:33,763 --> 00:02:38,038
+Hãy vệ sinh nồi ngay trong ngày sau mỗi lần sử dụng. Rút phích cắm và để nồi nguội trước.
+
+41
+00:02:38,288 --> 00:02:44,606
+Rửa lòng nồi, nắp trong, vá, muôi và cốc đong bằng miếng bọt biển mềm và chất tẩy rửa trung tính, rồi lau khô.
+
+42
+00:02:44,856 --> 00:02:48,469
+Không dùng miếng cọ kim loại, và không cho lòng nồi vào máy rửa chén.
+
+43
+00:02:48,719 --> 00:02:51,381
+Tháo nắp trong: giữ mép kéo và kéo về phía trước.
+
+44
+00:02:51,631 --> 00:02:54,629
+Gắn lại: khớp các chốt cài bên trái và bên phải vào rãnh.
+
+45
+00:02:54,879 --> 00:02:57,157
+Sau đó đẩy vào cho đến khi nghe tiếng cách.
+
+46
+00:02:57,407 --> 00:03:01,442
+Khi nồi có mùi, hãy dùng menu Clean. Đổ nước đến vạch quy định trong lòng nồi.
+
+47
+00:03:01,692 --> 00:03:04,469
+Chọn menu Clean, rồi nhấn Start để bắt đầu làm sạch.
+
+48
+00:03:04,719 --> 00:03:08,449
+Lau thân nồi bằng khăn vắt khô, và không để nước lọt vào bên trong thân nồi.
+
+49
+00:03:09,249 --> 00:03:11,573
+Chúc bạn có những bữa cơm thơm ngon cùng TIGER.
+
+50
+00:03:11,823 --> 00:03:15,216
+Xem thêm chi tiết trong sách hướng dẫn sử dụng đi kèm sản phẩm.

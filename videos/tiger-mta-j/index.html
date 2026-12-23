@@ -1,0 +1,948 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Bình giữ nhiệt chân không TIGER MTA-J giữ nhiệt như thế nào?</title>
+<script src="timeline.js"></script>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from "three";
+import { ExplainerStage } from "/core/runtime/stage.js";
+import { TAU, lerp, smoothstep, smootherstep } from "/core/runtime/motion.js";
+
+// ---------------------------------------------------------------------------
+// Timeline (voice-first: tools/build_timeline.py writes timeline.js)
+// ---------------------------------------------------------------------------
+const TL = window.TIMELINE;
+const KEYS = TL.scenes.map(s => s.key);
+const SC = Object.fromEntries(KEYS.map((k, i) => [k, i]));
+const beatsOf = k => TL.beats.filter(b => b.scene === k);
+const B = KEYS.map((_, k) => beatsOf(k).map(b => b.start));
+const stage = new ExplainerStage({
+  id: "tiger-mta-j-vacuum", title: document.title, duration: TL.duration, fps: 30,
+  bg: "#F2F2F2", events: TL.events,
+  chapters: TL.scenes.map(s => ({ start: s.start, end: s.end, title: s.title }))
+});
+stage.meta.bgm = "editorial_pulse";
+await document.fonts.load("700 40px Inter");
+const PHOTO = await new Promise((res, rej) => {
+  const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error("missing assets/mta-j.jpg"));
+  im.src = "assets/mta-j.jpg";
+});
+
+function sceneAt(t) {
+  let k = 0;
+  TL.scenes.forEach((s, i) => { if (t >= s.start - .001) k = i; });
+  return k;
+}
+
+// ---------------------------------------------------------------------------
+// Renderer, studio light
+// ---------------------------------------------------------------------------
+const V = THREE.Vector3;
+const deg = Math.PI / 180;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, 1, .1, 200);
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+function resize(w, h) { renderer.setSize(w, h, false); camera.aspect = w / h; }
+resize(stage.W, stage.H);
+stage.onResize(resize);
+
+function studio() {
+  const w = 512, h = 256, rgb = new Float32Array(w * h * 4);
+  for (let y = 0; y < h; ++y) for (let x = 0; x < w; ++x) {
+    const u = x / w, v = y / h;
+    let l = .12 + .44 * v;
+    if (v > .74) l = 1.2;
+    if (v < .28) l = .34;
+    if (v > .37 && v < .45) l = .04;
+    if (v > .3 && v < .85 && ((u > .53 && u < .6) || (u > .82 && u < .85) || (u > .12 && u < .16))) l = 3.4;
+    if (v > .48 && v < .58 && u < .47) l = 1.6;
+    rgb.set([l, l, l * 1.01, 1], 4 * (x + y * w));
+  }
+  const map = new THREE.DataTexture(rgb, w, h, THREE.RGBAFormat, THREE.FloatType);
+  map.mapping = THREE.EquirectangularReflectionMapping;
+  map.needsUpdate = true;
+  return map;
+}
+scene.environment = studio();
+scene.environmentIntensity = .85;
+scene.add(new THREE.HemisphereLight(0xffffff, 0xdadddf, .7));
+const key = new THREE.DirectionalLight(0xfffaf5, 1.8);
+key.position.set(-6, 14, 9);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, { left: -6, right: 6, top: 9, bottom: -3, near: .5, far: 40 });
+key.shadow.camera.updateProjectionMatrix();
+key.shadow.bias = -.0002;
+key.shadow.normalBias = .01;
+scene.add(key);
+const bounce = new THREE.DirectionalLight(0xf2f7ff, 1.0);
+bounce.position.set(7, 3, -6);
+scene.add(bounce);
+
+// ---------------------------------------------------------------------------
+// Materials and helpers
+// ---------------------------------------------------------------------------
+const std = (color, metalness, roughness, extra = {}) =>
+  new THREE.MeshStandardMaterial({ color, metalness, roughness, side: THREE.DoubleSide, ...extra });
+const paintMat = std("#EDEDEF", 0, .62);
+const steelInner = std("#E4E6E8", 1, .1);
+const steelCut = std("#9DA1A6", .3, .55);
+const whiteCap = std("#F5F5F6", 0, .45);
+const taupe = std("#8E7969", .05, .5);
+const taupeDark = std("#6E5B4E", 0, .7);
+const greyRing = std("#7D8085", 0, .5);
+const cutWhite = std("#D9D9DB", 0, .7);
+const cutTaupe = std("#7A6658", 0, .7);
+// Faded copies for the intact bottle (it dissolves to reveal the cutaway)
+const fadeMats = [];
+const fade = m => { const c = m.clone(); c.transparent = true; fadeMats.push(c); return c; };
+const waterMat = std("#FF9B6A", 0, .1, { transparent: true, opacity: .45, depthWrite: false });
+const waterCut = std("#FF8A55", 0, .6, { transparent: true, opacity: .55, depthWrite: false });
+const glassMat = new THREE.MeshPhysicalMaterial({ color: "#EAF4F8", metalness: 0, roughness: .05,
+  transparent: true, opacity: .3, side: THREE.DoubleSide, depthWrite: false });
+const vacMat = new THREE.MeshBasicMaterial({ color: "#00B4D8", transparent: true, opacity: 0,
+  side: THREE.DoubleSide, depthWrite: false, toneMapped: false });
+const airMat = new THREE.MeshBasicMaterial({ color: "#7B8088", transparent: true, toneMapped: false });
+const heatMat = new THREE.MeshBasicMaterial({ color: "#FF5A1A", transparent: true, toneMapped: false });
+
+function group(parent) { const g = new THREE.Group(); parent.add(g); return g; }
+function part(parent, geo, mat, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.castShadow = m.receiveShadow = !mat.isMeshBasicMaterial && !mat.transparent;
+  parent.add(m);
+  return m;
+}
+// Cutaway: the quarter between +X and +Z is removed so the camera looks inside.
+const CUT_START = Math.PI / 2, CUT_LEN = Math.PI * 1.5;
+function lathe(parent, pts, mat, cut = true, segs = 128) {
+  const geo = new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), segs,
+    cut ? CUT_START : 0, cut ? CUT_LEN : TAU);
+  return part(parent, geo, mat);
+}
+// Fill both cut faces with the exact closed profile.
+function capFaces(parent, pts, mat) {
+  const shape = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
+  const geo = new THREE.ShapeGeometry(shape);
+  const a = part(parent, geo, mat);
+  const b = part(parent, geo, mat);
+  b.rotation.y = -Math.PI / 2;
+  return [a, b];
+}
+const UP = new V(0, 1, 0);
+
+// ---------------------------------------------------------------------------
+// Bottle model, shaped after the MTA-J product photos (white body, white
+// one-touch lid with a carry loop, taupe stopper). The vacuum gap is drawn
+// wider than it is for clarity.
+// ---------------------------------------------------------------------------
+const OUTER = [[0, 0], [.86, 0], [.96, .06], [1, .22], [1, 4.0], [.97, 4.18], [.86, 4.32], [.79, 4.42], [.78, 4.75],
+  [.73, 4.75], [.73, 4.44], [.81, 4.3], [.92, 4.16], [.95, 4.0], [.95, .24], [.92, .12], [.84, .05], [0, .05]];
+const INNER = [[0, .2], [.72, .2], [.8, .27], [.82, .4], [.82, 3.92], [.78, 4.12], [.68, 4.3], [.66, 4.75],
+  [.61, 4.75], [.63, 4.3], [.73, 4.12], [.77, 3.92], [.77, .42], [.75, .31], [.69, .25], [0, .25]];
+const GAP = [[0, .05], [.84, .05], [.92, .12], [.95, .24], [.95, 4.0], [.92, 4.16], [.81, 4.3], [.73, 4.44], [.73, 4.75],
+  [.66, 4.75], [.68, 4.3], [.78, 4.12], [.82, 3.92], [.82, .4], [.8, .27], [.72, .2], [0, .2]];
+const LIP = [[.61, 4.75], [.78, 4.75], [.78, 4.8], [.61, 4.8]];
+const WATER = [[0, .25], [.69, .25], [.75, .31], [.77, .42], [.77, 3.6], [0, 3.6]];
+const COLLAR = [[.62, 4.84], [.62, 4.8], [.8, 4.8], [.8, 4.19], [1.0, 4.19], [1.0, 4.84]];
+const PLUG = [[0, 4.25], [.55, 4.25], [.59, 4.3], [.59, 4.84], [0, 4.84]];
+const SPOUT = [[0, 4.84], [.42, 4.84], [.42, 5.06], [.38, 5.1], [0, 5.1]];
+const LID = [[.9, 4.84], [.99, 4.84], [1.0, 4.9], [.99, 5.25], [.93, 5.5], [.82, 5.62], [0, 5.62],
+  [0, 5.54], [.78, 5.54], [.86, 5.45], [.91, 5.25], [.92, 4.9]];
+const FRONT = 40 * deg;                       // the side that faces the camera
+const BACK = FRONT + Math.PI;                 // hinge side
+const HINGE = new V(Math.sin(BACK), 4.86, Math.cos(BACK));
+const HINGE_AXIS = new V(Math.cos(BACK), 0, -Math.sin(BACK));   // up × radial: positive angle lifts the front
+
+// Carry loop: a flat rounded strap standing on the lid, facing the camera
+function loopGeo() {
+  const rr = (s, x0, y0, x1, y1, r) => {
+    s.moveTo(x0 + r, y0); s.lineTo(x1 - r, y0); s.quadraticCurveTo(x1, y0, x1, y0 + r);
+    s.lineTo(x1, y1 - r); s.quadraticCurveTo(x1, y1, x1 - r, y1); s.lineTo(x0 + r, y1);
+    s.quadraticCurveTo(x0, y1, x0, y1 - r); s.lineTo(x0, y0 + r); s.quadraticCurveTo(x0, y0, x0 + r, y0);
+  };
+  const shape = new THREE.Shape(); rr(shape, -.5, 5.45, .5, 6.45, .22);
+  const hole = new THREE.Path(); rr(hole, -.33, 5.68, .33, 6.28, .13);
+  shape.holes.push(hole);
+  const g = new THREE.ExtrudeGeometry(shape, { depth: .3, bevelEnabled: true, bevelThickness: .04, bevelSize: .04, bevelSegments: 3, curveSegments: 16 });
+  g.translate(0, 0, -.15);
+  return g;
+}
+const LOOP = loopGeo();
+function addLoop(parent, mat) { const m = part(parent, LOOP, mat); m.rotation.y = FRONT; return m; }
+function addButton(parent, disc, ring) {
+  const g = group(parent);
+  part(g, new THREE.CylinderGeometry(.25, .25, .06, 48), disc, 0, 0, 0);
+  const r = part(g, new THREE.TorusGeometry(.26, .035, 12, 48), ring, 0, .02, 0);
+  r.rotation.x = Math.PI / 2;
+  g.position.set(1.0 * Math.sin(FRONT), 4.52, 1.0 * Math.cos(FRONT));
+  g.quaternion.setFromUnitVectors(UP, new V(Math.sin(FRONT), 0, Math.cos(FRONT)));
+  return g;
+}
+
+const rig = group(scene);
+// Cut bottle
+const cutB = group(rig);
+const bodyCut = group(cutB), capCut = group(cutB), waterG = group(cutB), vacG = group(cutB), airG = group(cutB);
+lathe(bodyCut, OUTER, paintMat);
+lathe(bodyCut, INNER, steelInner);
+lathe(bodyCut, LIP, steelInner);
+capFaces(bodyCut, OUTER, steelCut);
+capFaces(bodyCut, INNER, steelCut);
+capFaces(bodyCut, LIP, steelCut);
+const vacFaces = capFaces(vacG, GAP, vacMat);
+vacFaces.forEach(m => { m.renderOrder = 2; m.position.z += .002; });
+vacFaces[1].position.set(.002, 0, 0);
+lathe(waterG, WATER, waterMat);
+capFaces(waterG, WATER, waterCut);
+// Lid unit: collar, taupe stopper with gaskets, and the hinged lid with its loop
+lathe(capCut, COLLAR, whiteCap);
+capFaces(capCut, COLLAR, cutWhite);
+lathe(capCut, PLUG, taupe);
+capFaces(capCut, PLUG, cutTaupe);
+lathe(capCut, SPOUT, taupe);
+capFaces(capCut, SPOUT, cutTaupe);
+for (const y of [4.42, 4.66]) {
+  const gk = part(capCut, new THREE.TorusGeometry(.6, .035, 12, 96, CUT_LEN), taupeDark, 0, y, 0);
+  gk.rotation.set(Math.PI / 2, 0, CUT_START - Math.PI / 2);
+}
+const lidPivot = group(capCut);
+lidPivot.position.copy(HINGE);
+const lidG = group(lidPivot);
+lidG.position.copy(HINGE).multiplyScalar(-1);
+lathe(lidG, LID, whiteCap);
+capFaces(lidG, LID, cutWhite);
+addLoop(lidG, whiteCap);
+function setLid(open) { lidPivot.quaternion.setFromAxisAngle(HINGE_AXIS, 1.85 * open); }
+
+// Air molecules in the gap, drawn on the two cut faces
+const air = [];
+for (let i = 0; i < 44; i++) {
+  const plane = i % 2;
+  const r = .84 + .09 * ((i * .618) % 1);
+  const y = .35 + 3.6 * ((i * .381 + .07) % 1);
+  const m = part(airG, new THREE.SphereGeometry(.028, 10, 8), airMat.clone());
+  air.push({ m, plane, r, y, ph: i * 1.7 });
+}
+
+// Intact bottle for the hook
+const fullB = group(rig);
+lathe(fullB, OUTER, fade(paintMat), false);
+lathe(fullB, [[1.003, .2], [1.003, .23]], fade(std("#C9CACD", 0, .6)), false);   // base seam
+lathe(fullB, COLLAR, fade(whiteCap), false);
+lathe(fullB, LID, fade(whiteCap), false);
+addLoop(fullB, fade(whiteCap));
+addButton(fullB, fade(whiteCap), fade(greyRing));
+
+// Escaping heat at the mouth (cap scene)
+const escape = group(cutB);
+const escapers = [];
+for (let i = 0; i < 9; i++) {
+  const g = group(escape);
+  const m = heatMat.clone();
+  part(g, new THREE.CylinderGeometry(.022, .022, .3, 10), m, 0, -.15, 0);
+  const head = new THREE.ConeGeometry(.06, .16, 16); head.translate(0, .03, 0);
+  part(g, head, m);
+  const a = CUT_START + .25 + (CUT_LEN - .5) * ((i * .37) % 1);
+  escapers.push({ g, m, x: .32 * ((i % 3) / 2) * Math.sin(a), z: .32 * ((i % 3) / 2) * Math.cos(a), off: (i * .29) % 1 });
+}
+
+// Plain glass cup for the "three paths" scene
+const cup = group(scene);
+lathe(cup, [[0, 0], [1.05, 0], [1.15, 2.6], [1.08, 2.6], [.98, .08], [0, .08]], glassMat, false);
+lathe(cup, [[0, .08], [.98, .08], [1.06, 2.1], [0, 2.1]],
+  std("#FF9B6A", 0, .1, { transparent: true, opacity: .5, depthWrite: false }), false);
+const saucer = part(cup, new THREE.CylinderGeometry(1.9, 2.0, .08, 96), std("#F7F7F5", 0, .5), 0, -.04, 0);
+
+// Ground shadow catcher
+const ground = part(scene, new THREE.PlaneGeometry(40, 40), new THREE.ShadowMaterial({ opacity: .12 }), 0, -.001, 0);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+
+// ---------------------------------------------------------------------------
+// Camera fit: frame world points into a screen rectangle
+// ---------------------------------------------------------------------------
+const tmp = new V();
+function frame(st, { yaw, pitch, target, pts, cx, cy, w, h }) {
+  const dist = 40, tg = new V(...target);
+  camera.position.set(tg.x + dist * Math.sin(yaw * deg) * Math.cos(pitch * deg),
+    tg.y + dist * Math.sin(pitch * deg), tg.z + dist * Math.cos(yaw * deg) * Math.cos(pitch * deg));
+  camera.lookAt(tg);
+  camera.clearViewOffset();
+  camera.fov = 20;
+  camera.aspect = st.W / st.H;
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const p of pts) {
+    tmp.copy(p).project(camera);
+    x0 = Math.min(x0, tmp.x); x1 = Math.max(x1, tmp.x);
+    y0 = Math.min(y0, tmp.y); y1 = Math.max(y1, tmp.y);
+  }
+  const s = Math.min(w / ((x1 - x0) * st.W / 2), h / ((y1 - y0) * st.H / 2));
+  camera.fov = 2 * Math.atan(Math.tan(10 * deg) / s) / deg;
+  const bx = st.W / 2 + s * (x0 + x1) / 2 * st.W / 2;
+  const by = st.H / 2 - s * (y0 + y1) / 2 * st.H / 2;
+  camera.setViewOffset(st.W, st.H, bx - cx, by - cy, st.W, st.H);
+  camera.updateProjectionMatrix();
+}
+function ringPts(obj, list, out = []) {
+  obj.updateMatrixWorld(true);
+  for (const [r, y] of list) for (let i = 0; i < 48; i++) {
+    const a = TAU * i / 48;
+    out.push(new V(r * Math.sin(a), y, r * Math.cos(a)).applyMatrix4(obj.matrixWorld));
+  }
+  return out;
+}
+function project(obj, x, y, z, st) {
+  obj.updateMatrixWorld(true);
+  const v = new V(x, y, z).applyMatrix4(obj.matrixWorld).project(camera);
+  return [(v.x + 1) * st.W / 2, (1 - v.y) * st.H / 2];
+}
+
+// ---------------------------------------------------------------------------
+// 3D animation per scene
+// ---------------------------------------------------------------------------
+const is3D = k => ["hook", "paths", "inside", "cap"].includes(KEYS[k]);
+function animate3D(t, k, st) {
+  const K = KEYS[k], P = st.isPortrait, { W, safe } = st;
+  const b = B[k];
+  rig.visible = K !== "paths" && is3D(k);
+  cup.visible = K === "paths";
+  ground.visible = is3D(k);
+  rig.rotation.y = 0;
+  capCut.position.y = 0; capCut.rotation.y = 0; setLid(0);
+  escape.visible = false;
+  airG.visible = false;
+  vacMat.opacity = 0;
+  let fullA = 1;
+
+  if (K === "hook") {
+    // Turntable, then the outer shell fades to reveal the cut model and the vacuum gap.
+    const rev = smoothstep(b[1] + .1, b[1] + 1.2, t);
+    fullA = 1 - rev;
+    vacMat.opacity = .55 * smoothstep(b[1] + .9, b[1] + 1.6, t) * (.8 + .2 * Math.sin(t * 4));
+    rig.rotation.y = lerp(-.5 + .12 * (t - TL.scenes[k].start), 0, rev);
+    frame(st, { yaw: 40, pitch: lerp(14, 20, rev), target: [0, 3.2, 0], pts: ringPts(rig, [[1, 0], [1, 6.5]]),
+      cx: P ? W / 2 : 760, cy: P ? 740 : 500, w: P ? 460 : 440, h: P ? 820 : 640 });
+  } else if (K === "inside") {
+    fullA = 0;
+    capCut.position.y = 1.3 * smootherstep(b[0] + .2, b[0] + 1.2, t) * (1 - smootherstep(b[1] + 2.4, b[1] + 3.2, t));
+    airG.visible = true;
+    const pump = smoothstep(b[1] + .6, b[1] + 2.2, t);
+    vacMat.opacity = .5 * smoothstep(b[1] + 1.6, b[1] + 2.4, t);
+    air.forEach((a, i) => {
+      const j = .03 * Math.sin(t * 9 + a.ph), jy = .05 * Math.cos(t * 7 + a.ph * 1.3);
+      const y = lerp(a.y + jy, .12, Math.pow(pump, 1.6));
+      const r = a.r + j;
+      a.m.position.set(a.plane ? r : .012, y, a.plane ? .012 : r);
+      a.m.material.opacity = smoothstep(b[0] + .3, b[0] + 1.0, t) * (1 - smoothstep(.75, 1, pump));
+      a.m.visible = a.m.material.opacity > .01;
+    });
+    frame(st, { yaw: 42, pitch: 16, target: [0, 3.4, 0], pts: ringPts(rig, [[1, 0], [1, 7.8]]),
+      cx: P ? W * .42 : 640, cy: P ? 860 : 510, w: P ? 460 : 420, h: P ? 1040 : 660 });
+  } else if (K === "cap") {
+    fullA = 0;
+    vacMat.opacity = .35;
+    const close = smootherstep(b[0] + 1.4, b[0] + 2.6, t);
+    setLid(1 - close);
+    escape.visible = true;
+    for (const e of escapers) {
+      const f = (t * .7 + e.off) % 1;
+      const top = lerp(6.6, 4.3, close);
+      const y = 3.7 + (top - 3.7) * f;
+      e.g.position.set(e.x, y, e.z);
+      e.m.opacity = smoothstep(0, .15, f) * (1 - smoothstep(.7, 1, f)) * (1 - .85 * close);
+    }
+    frame(st, { yaw: 40, pitch: 20, target: [0, 4.6, 0], pts: ringPts(rig, [[1, 2.6], [1, 7.4]]),
+      cx: P ? W / 2 : 700, cy: P ? 760 : 520, w: P ? 600 : 560, h: P ? 820 : 660 });
+  } else if (K === "outro") {
+    fullA = 1;
+    rig.rotation.y = -.4 + .1 * (t - TL.scenes[k].start);
+    frame(st, { yaw: 40, pitch: 14, target: [0, 3.2, 0], pts: ringPts(rig, [[1, 0], [1, 6.55]]),
+      cx: P ? W / 2 : 620, cy: P ? 760 : 560, w: P ? 440 : 420, h: P ? 820 : 720 });
+  } else if (K === "paths") {
+    cup.rotation.y = .2 * Math.sin(t * .3);
+    frame(st, { yaw: 30, pitch: 18, target: [0, 1.2, 0], pts: ringPts(cup, [[1.15, 0], [1.15, 2.6], [1.9, 0]]),
+      cx: W / 2, cy: P ? 900 : 600, w: P ? 560 : 640, h: P ? 640 : 520 });
+  }
+  fullB.visible = fullA > .01;
+  cutB.visible = fullA < .99;
+  for (const m of fadeMats) { m.opacity = fullA; m.depthWrite = fullA > .98; }
+}
+
+// ---------------------------------------------------------------------------
+// 2D drawing (all text goes through st.drawText)
+// ---------------------------------------------------------------------------
+const FONT = "Inter, Arial, sans-serif";
+const INK = "#1E1F22", SOFT = "#5B5E66", CYAN = "#00B4D8", HOT = "#FF5A1A", COLD = "#2E8BE8";
+function text(st, s, x, y, size, opts = {}) {
+  return st.drawText(s, x, y, { family: FONT, weight: 700, size, color: INK,
+    align: "center", baseline: "middle", ...opts });
+}
+function backdrop({ ctx, W, H, isPortrait: v }) {
+  ctx.save();
+  const sx = v ? .76 : 1, sy = v ? 1 : .76;
+  ctx.scale(W / sx, H / sy);
+  const g = ctx.createRadialGradient(sx / 2, sy / 2, 0, sx / 2, sy / 2, Math.hypot(sx, sy) / 2);
+  g.addColorStop(0, "#FDFDFD"); g.addColorStop(.45, "#F3F3F3");
+  g.addColorStop(.75, "#E2E2E2"); g.addColorStop(1, "#B4B4B4");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, sx, sy);
+  ctx.restore();
+}
+function headline(st, s, t0) {
+  const { safe, isPortrait: P } = st;
+  const a = smoothstep(t0, t0 + .4, st.currentTime);
+  const y = P ? safe.top + 70 : safe.top + 46;
+  st.ctx.save(); st.ctx.globalAlpha = a; st.ctx.fillStyle = CYAN;
+  st.ctx.fillRect(safe.left, y + (P ? 44 : 38), 90, 7); st.ctx.restore();
+  text(st, s, safe.left, y, P ? 52 : 52, { align: "left", weight: 800, alpha: a,
+    maxWidth: P ? safe.w : safe.w * .7, role: "headline" });
+}
+function strip(st, s, x, y, size, alpha = 1, align = "center", color = null) {
+  const { ctx } = st;
+  ctx.save();
+  ctx.font = `800 ${size}px ${FONT}`;
+  const w = ctx.measureText(s).width + 44, h = size + 24;
+  const x0 = align === "right" ? x - w : align === "left" ? x : x - w / 2;
+  ctx.globalAlpha = alpha;
+  if (color) ctx.fillStyle = color;
+  else {
+    const g = ctx.createLinearGradient(0, y - h / 2, 0, y + h / 2);
+    g.addColorStop(0, "#84F6FF"); g.addColorStop(.17, "#00C7EE");
+    g.addColorStop(.5, "#009DD7"); g.addColorStop(1, "#0084BB");
+    ctx.fillStyle = g;
+  }
+  ctx.fillRect(x0, y - h / 2, w, h);
+  ctx.restore();
+  text(st, s, x0 + w / 2, y + 2, size, { weight: 800, color: "#FFFFFF", alpha, role: "component" });
+  return { x0, x1: x0 + w, w, h };
+}
+function callout(st, s, anchor, x, y, prog, size, align = "left", color = null) {
+  if (prog <= 0) return;
+  const { ctx } = st;
+  ctx.save();
+  ctx.font = `800 ${size}px ${FONT}`;
+  const sw = ctx.measureText(s).width + 44;
+  ctx.restore();
+  const ex = align === "left" ? x - 6 : align === "right" ? x - sw + 6 : x;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(...anchor);
+  const q = Math.min(1, prog * 1.4);
+  ctx.lineTo(lerp(anchor[0], align === "right" ? x - sw : ex, q), lerp(anchor[1], y, q));
+  ctx.lineWidth = 5; ctx.strokeStyle = "#FFFFFF"; ctx.stroke();
+  ctx.lineWidth = 2.4; ctx.strokeStyle = "#252525"; ctx.stroke();
+  ctx.beginPath(); ctx.arc(...anchor, 8, 0, TAU);
+  ctx.fillStyle = color || "#00ECFF"; ctx.fill(); ctx.stroke();
+  ctx.restore();
+  if (prog > .7) strip(st, s, x, y, size, smoothstep(.7, 1, prog), align, color);
+}
+function wrapLines(ctx, s, maxW) {
+  const words = s.split(" "), lines = [];
+  let cur = words[0];
+  for (const w of words.slice(1)) {
+    if (ctx.measureText(cur + " " + w).width <= maxW) cur += " " + w;
+    else { lines.push(cur); cur = w; }
+  }
+  lines.push(cur);
+  return lines;
+}
+function subtitles(st, t) {
+  const c = TL.beats.find(b => t >= b.start - .05 && t < Math.min(b.end, b.speechEnd + .5));
+  if (!c) return;
+  const { ctx, W, safe, isPortrait: P } = st;
+  const size = P ? 40 : 36, lh = size * 1.32, maxW = P ? safe.w - 80 : 1320;
+  const a = Math.min(smoothstep(c.start - .05, c.start + .15, t), 1 - smoothstep(c.speechEnd + .3, c.speechEnd + .5, t));
+  ctx.save();
+  ctx.font = `600 ${size}px ${FONT}`;
+  const lines = wrapLines(ctx, c.text, maxW);
+  const bw = Math.max(...lines.map(l => ctx.measureText(l).width)) + 56;
+  const bh = lines.length * lh + 26;
+  const by = (P ? safe.bottom - 30 : safe.bottom - 8) - bh;
+  ctx.globalAlpha = a * .86;
+  ctx.fillStyle = "#16181C";
+  ctx.beginPath(); ctx.roundRect(W / 2 - bw / 2, by, bw, bh, 14); ctx.fill();
+  ctx.restore();
+  lines.forEach((l, i) => text(st, l, W / 2, by + 13 + lh * (i + .5) + 1, size,
+    { weight: 600, color: "#FFFFFF", alpha: a, role: "caption" }));
+}
+function arrow(ctx, x0, y0, x1, y1, color, width = 8, head = 22) {
+  const a = Math.atan2(y1 - y0, x1 - x0);
+  ctx.save();
+  ctx.strokeStyle = ctx.fillStyle = color; ctx.lineWidth = width; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1 - head * .6 * Math.cos(a), y1 - head * .6 * Math.sin(a)); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x1, y1);
+  ctx.lineTo(x1 - head * Math.cos(a - .45), y1 - head * Math.sin(a - .45));
+  ctx.lineTo(x1 - head * Math.cos(a + .45), y1 - head * Math.sin(a + .45));
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+function cross(ctx, x, y, r, alpha) {
+  ctx.save(); ctx.globalAlpha = alpha;
+  ctx.fillStyle = "#FFFFFF"; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+  ctx.strokeStyle = "#D22B2B"; ctx.lineWidth = r * .16;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
+  ctx.lineCap = "round"; ctx.lineWidth = r * .22;
+  ctx.beginPath(); ctx.moveTo(x - r * .42, y - r * .42); ctx.lineTo(x + r * .42, y + r * .42);
+  ctx.moveTo(x + r * .42, y - r * .42); ctx.lineTo(x - r * .42, y + r * .42); ctx.stroke();
+  ctx.restore();
+}
+// Wavy ray from (x0,y0) toward (x1,y1); prog 0..1 draws it progressively.
+function wave(ctx, x0, y0, x1, y1, prog, color, alpha = 1, amp = 12, wl = 34, width = 5) {
+  if (prog <= 0) return;
+  const L = Math.hypot(x1 - x0, y1 - y0), a = Math.atan2(y1 - y0, x1 - x0);
+  const n = Math.max(2, Math.floor(L * prog / 3));
+  ctx.save(); ctx.globalAlpha = alpha;
+  ctx.translate(x0, y0); ctx.rotate(a);
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.lineCap = "round";
+  ctx.beginPath();
+  for (let i = 0; i <= n; i++) {
+    const s = L * prog * i / n;
+    const y = amp * Math.sin(TAU * s / wl) * Math.min(1, s / 20);
+    i ? ctx.lineTo(s, y) : ctx.moveTo(s, y);
+  }
+  ctx.stroke();
+  const s = L * prog;
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.moveTo(s + 6, 0); ctx.lineTo(s - 14, -11); ctx.lineTo(s - 14, 11); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+const rnd = (i, s) => { const x = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; return x - Math.floor(x); };
+
+// ----- Scene: three heat paths around a plain cup ---------------------------
+function drawPaths(st, t, k) {
+  const { ctx, W, safe, isPortrait: P } = st;
+  const b = B[k];
+  const wallR = project(cup, 1.12, 1.2, 0, st), wallL = project(cup, -1.12, 1.2, 0, st);
+  const top = project(cup, 0, 2.6, 0, st), rimR = project(cup, 1.1, 2.6, 0, st);
+  const S = P ? 1 : 1;
+  // 1. Conduction: arrows through the wall
+  const c = smoothstep(b[1], b[1] + .5, t);
+  if (c > 0) {
+    for (let i = 0; i < 3; i++) {
+      const y = wallR[1] - 90 + i * 90, f = (t * .8 + i * .3) % 1;
+      ctx.save(); ctx.globalAlpha = c * (1 - smoothstep(.75, 1, f));
+      arrow(ctx, wallR[0] - 50 + 60 * f, y, wallR[0] + 40 + 60 * f, y, HOT, 8, 24);
+      ctx.restore();
+    }
+  }
+  // 2. Convection: warm air curls rising from the rim
+  const v = smoothstep(b[2], b[2] + .5, t);
+  if (v > 0) {
+    ctx.save(); ctx.lineCap = "round";
+    for (let i = 0; i < 3; i++) {
+      const x0 = lerp(top[0] - 120, top[0] + 120, i / 2);
+      for (let j = 0; j < 2; j++) {
+        const f = (t * .45 + i * .27 + j * .5) % 1;
+        ctx.globalAlpha = v * smoothstep(0, .2, f) * (1 - smoothstep(.7, 1, f));
+        ctx.strokeStyle = "#FF8A50"; ctx.lineWidth = 7;
+        ctx.beginPath();
+        for (let s = 0; s <= 26; s++) {
+          const yy = top[1] - 20 - (100 * f) - s * 4;
+          const xx = x0 + 22 * Math.sin(s * .32 + t * 2 + i);
+          s ? ctx.lineTo(xx, yy) : ctx.moveTo(xx, yy);
+        }
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+  // 3. Radiation: wavy rays leaving the cup in all directions
+  const r = smoothstep(b[3], b[3] + .4, t);
+  if (r > 0) {
+    const cx = (wallL[0] + wallR[0]) / 2, cy = wallR[1];
+    for (let i = 0; i < 6; i++) {
+      const ang = (i < 3 ? 0 : Math.PI) + (-.5 + (i % 3) * .5);
+      const r0 = (wallR[0] - wallL[0]) / 2 + 20;
+      const f = ((t - b[3]) * .7 + i * .17) % 1;
+      wave(ctx, cx + r0 * Math.cos(ang), cy + r0 * Math.sin(ang),
+        cx + (r0 + 230) * Math.cos(ang), cy + (r0 + 230) * Math.sin(ang), Math.min(1, f * 1.6), "#FFB000", r * (1 - smoothstep(.8, 1, f)), 10, 30, 5);
+    }
+  }
+  // Labels
+  const x = P ? safe.right : safe.right - 10, size = P ? 36 : 40;
+  const items = [["1 · DẪN NHIỆT", b[1], [wallR[0] + 10, wallR[1]]], ["2 · ĐỐI LƯU", b[2], [top[0] + 60, top[1] - 120]],
+    ["3 · BỨC XẠ", b[3], [wallR[0] + 180, wallR[1] + 140]]];
+  if (P) items[2][2] = [wallL[0] - 120, wallL[1]];
+  items.forEach(([s, t0, anchor], i) => {
+    const y = P ? [wallR[1] + 300, top[1] - 230, wallR[1] + 420][i] : [520, 300, 720][i];
+    const lx = P && i === 2 ? safe.left : x, al = P && i === 2 ? "left" : "right";
+    callout(st, s, anchor, lx, y, smoothstep(t0 + .1, t0 + .6, t), size, al, ["#E2531A", "#E07B24", "#D99A00"][i]);
+  });
+}
+
+// ----- Scenes: wall cross-section close-up (vacuum, radiation) -------------
+function section(st) {
+  const { safe, isPortrait: P } = st;
+  return P ? { x: safe.left, y: 330, w: safe.w, h: 900 } : { x: safe.left + 20, y: 200, w: safe.w - 40, h: 560 };
+}
+const BANDS = { water: [0, .3], inner: [.3, .36], gap: [.36, .64], outer: [.64, .7], air: [.7, 1] };
+function bandX(D, name) { const [a, b] = BANDS[name]; return [D.x + D.w * a, D.x + D.w * b]; }
+function drawSection(st, t, k, mode) {
+  const { ctx, isPortrait: P } = st;
+  const D = section(st), b = B[k];
+  const [wx0, wx1] = bandX(D, "water"), [ix0, ix1] = bandX(D, "inner"), [gx0, gx1] = bandX(D, "gap");
+  const [ox0, ox1] = bandX(D, "outer"), [ax0, ax1] = bandX(D, "air");
+  const s0 = TL.scenes[k].start;
+  const appear = smoothstep(s0, s0 + .4, t);
+  ctx.save(); ctx.globalAlpha = appear;
+  // Panel
+  ctx.fillStyle = "#FFFFFF"; ctx.beginPath(); ctx.roundRect(D.x, D.y, D.w, D.h, 22); ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.roundRect(D.x, D.y, D.w, D.h, 22); ctx.clip();
+  // Water (hot)
+  const wg = ctx.createLinearGradient(wx0, 0, wx1, 0);
+  wg.addColorStop(0, "#FFD7C2"); wg.addColorStop(1, "#FFB896");
+  ctx.fillStyle = wg; ctx.fillRect(wx0, D.y, wx1 - wx0, D.h);
+  // Vacuum or air gap
+  const hasAir = mode === "vacuum" && t < b[1];
+  const empty = mode === "vacuum" ? smoothstep(b[1] - .1, b[1] + .9, t) : 1;
+  ctx.fillStyle = `rgba(16,40,64,${.06 + .1 * empty})`; ctx.fillRect(gx0, D.y, gx1 - gx0, D.h);
+  // Outside air
+  ctx.fillStyle = "#EEF5FB"; ctx.fillRect(ax0, D.y, ax1 - ax0, D.h);
+  // Steel walls
+  for (const [x0, x1] of [[ix0, ix1], [ox0, ox1]]) {
+    const g = ctx.createLinearGradient(x0, 0, x1, 0);
+    g.addColorStop(0, "#8E9297"); g.addColorStop(.35, "#E9EBED"); g.addColorStop(.6, "#B9BDC1"); g.addColorStop(1, "#7F8388");
+    ctx.fillStyle = g; ctx.fillRect(x0, D.y, x1 - x0, D.h);
+  }
+  ctx.restore();
+  ctx.restore();
+  return { D, wx0, wx1, ix0, ix1, gx0, gx1, ox0, ox1, ax0, ax1, appear, empty, hasAir };
+}
+function molecules(st, t, region, n, seed, speed, amp, colorFn, alphaFn = () => 1) {
+  const { ctx } = st;
+  const [x0, x1, y0, y1] = region;
+  for (let i = 0; i < n; i++) {
+    const bx = x0 + 18 + (x1 - x0 - 36) * rnd(i, seed), by = y0 + 18 + (y1 - y0 - 36) * rnd(i, seed + 1);
+    const x = bx + amp * Math.sin(t * speed * (1 + rnd(i, seed + 2)) + i);
+    const y = by + amp * Math.cos(t * speed * (1 + rnd(i, seed + 3)) + 2 * i);
+    const a = alphaFn(i, x);
+    if (a <= .01) continue;
+    ctx.save(); ctx.globalAlpha = a;
+    ctx.fillStyle = colorFn(i, x);
+    ctx.beginPath(); ctx.arc(x, y, 11, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+}
+function mix(c0, c1, f) {
+  const p = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  const a = p(c0), b = p(c1);
+  return `rgb(${a.map((v, i) => Math.round(lerp(v, b[i], f))).join(",")})`;
+}
+function bandLabels(st, L, items) {
+  const { isPortrait: P } = st;
+  const y = L.D.y + L.D.h + (P ? 50 : 46);
+  for (const [name, x, color, a] of items)
+    text(st, name, x, y, P ? 32 : 34, { weight: 700, color: color || INK, alpha: L.appear * (a ?? 1), role: "label" });
+}
+function drawVacuum(st, t, k) {
+  const { ctx, isPortrait: P } = st;
+  const L = drawSection(st, t, k, "vacuum"), b = B[k], D = L.D;
+  // Heat wave front: travels while air is present (beat 0)
+  const front = L.wx1 + (L.ax1 - L.wx1) * smoothstep(b[0] + .6, b[0] + 2.6, t) * (1 - L.empty);
+  molecules(st, t, [L.wx0, L.wx1, D.y, D.y + D.h], P ? 22 : 26, 1, 9, 6, () => "#E5481B");
+  // Gap air (fades out when the air is pumped away)
+  molecules(st, t, [L.gx0, L.gx1, D.y, D.y + D.h], P ? 16 : 18, 2, 6, 5,
+    (i, x) => mix("#8A9099", "#E5481B", 1 - smoothstep(front - 40, front + 10, x)),
+    () => L.appear * (1 - L.empty));
+  // Outside air: warms in beat 0, cools again once the gap is empty
+  const warm = (1 - L.empty) * smoothstep(b[0] + 2.0, b[0] + 2.8, t);
+  molecules(st, t, [L.ax0, L.ax1, D.y, D.y + D.h], P ? 16 : 20, 3, 3, 4,
+    () => mix("#5B9BE0", "#E5481B", warm), () => L.appear);
+  // Heat arrow
+  const a0 = smoothstep(b[0] + .4, b[0] + .8, t);
+  const yA = D.y + D.h * .5;
+  if (L.empty < .5) {
+    ctx.save(); ctx.globalAlpha = a0;
+    arrow(ctx, L.wx0 + 40, yA, Math.max(L.wx0 + 80, front), yA, "rgba(255,90,26,.85)", 12, 34);
+    ctx.restore();
+  } else {
+    const stop = (L.ix0 + L.ix1) / 2 + 30;
+    ctx.save(); ctx.globalAlpha = smoothstep(b[1] + .5, b[1] + 1.0, t);
+    arrow(ctx, L.wx0 + 40, yA, stop, yA, "rgba(255,90,26,.85)", 12, 34);
+    ctx.restore();
+    cross(ctx, (L.gx0 + L.gx1) / 2, yA, P ? 52 : 56, smoothstep(b[1] + 1.0, b[1] + 1.4, t));
+  }
+  // Labels
+  const gc = (L.gx0 + L.gx1) / 2;
+  if (L.empty < .5) {
+    text(st, "Có không khí", gc, D.y + 44, P ? 30 : 34, { weight: 700, color: SOFT, alpha: L.appear * (1 - L.empty * 2), role: "label" });
+  } else {
+    text(st, "CHÂN KHÔNG", gc, D.y + 48, P ? 34 : 40, { weight: 800, color: "#0B6E8A", alpha: smoothstep(b[1] + .4, b[1] + .9, t), role: "label" });
+    const yy = yA + (P ? 110 : 110);
+    text(st, "Không dẫn nhiệt", gc, yy, P ? 28 : 30, { weight: 700, color: "#B4232B", alpha: smoothstep(b[1] + 1.4, b[1] + 1.8, t), role: "label", maxWidth: L.gx1 - L.gx0 - 16 });
+    text(st, "Không đối lưu", gc, yy + (P ? 44 : 46), P ? 28 : 30, { weight: 700, color: "#B4232B", alpha: smoothstep(b[1] + 1.8, b[1] + 2.2, t), role: "label", maxWidth: L.gx1 - L.gx0 - 16 });
+  }
+  bandLabels(st, L, [["Nước nóng", (L.wx0 + L.wx1) / 2, "#C2410C"], ["Ruột trong", (L.ix0 + L.ix1) / 2 - (P ? 20 : 0), null, P ? 0 : 1],
+    ["Lớp giữa", gc], ["Vỏ ngoài", (L.ox0 + L.ox1) / 2, null, P ? 0 : 1], ["Bên ngoài", (L.ax0 + L.ax1) / 2, "#1D5FA8"]]);
+  if (P) text(st, "Ruột trong · Vỏ ngoài: thép không gỉ", st.W / 2, L.D.y + L.D.h + 100, 30, { weight: 600, color: SOFT, alpha: L.appear, role: "label" });
+}
+function drawRays(st, t, k) {
+  const { ctx, isPortrait: P } = st;
+  const L = drawSection(st, t, k, "rays"), b = B[k], D = L.D;
+  molecules(st, t, [L.wx0, L.wx1, D.y, D.y + D.h], P ? 22 : 26, 1, 9, 6, () => "#E5481B");
+  molecules(st, t, [L.ax0, L.ax1, D.y, D.y + D.h], P ? 16 : 20, 3, 3, 4, () => "#5B9BE0", () => L.appear);
+  // Shine on the polished face of the outer wall
+  const shine = smoothstep(b[1], b[1] + .5, t);
+  if (shine > 0) {
+    const y = D.y + D.h * ((t - b[1]) * .5 % 1);
+    ctx.save(); ctx.globalAlpha = shine;
+    const g = ctx.createLinearGradient(0, y - 120, 0, y + 120);
+    g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(.5, "rgba(255,255,255,.95)"); g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g; ctx.fillRect(L.ox0, D.y, (L.ox1 - L.ox0) * .5, D.h);
+    ctx.restore();
+  }
+  // Rays: out from the inner wall; after beat 1 they bounce off the outer wall
+  const rows = P ? [.18, .38, .58, .78] : [.2, .45, .7];
+  rows.forEach((fy, i) => {
+    const y0 = D.y + D.h * fy, x0 = L.ix1 + 4, x1 = L.ox0 - 6;
+    const f = ((t - b[0] - .3) * .55 + i * .23) % 1;
+    if (t < b[0] + .3) return;
+    const refl = smoothstep(b[1] + .2, b[1] + .8, t);
+    if (refl < 1) wave(ctx, x0, y0, x1 + 60, y0 + 40, Math.min(1, f * 1.4), "#FFB000", (1 - refl) * (1 - smoothstep(.85, 1, f)), 10, 30, 5);
+    if (refl > 0) {
+      const g = Math.min(1, f * 2);
+      wave(ctx, x0, y0, x1, y0 + 34, g, "#FFB000", refl, 10, 30, 5);
+      if (f > .5) wave(ctx, x1, y0 + 34, x0 + 8, y0 + 68, Math.min(1, (f - .5) * 2.2), "#FF8A00", refl * (1 - smoothstep(.9, 1, f)), 10, 30, 5);
+    }
+  });
+  const gc = (L.gx0 + L.gx1) / 2;
+  text(st, "Tia nhiệt", gc, D.y + 44, P ? 30 : 34, { weight: 800, color: "#B07800", alpha: smoothstep(b[0] + .5, b[0] + 1, t), role: "label" });
+  if (shine > 0) {
+    const [ax, ay] = [L.ox0 + 6, D.y + D.h * .9];
+    if (P) callout(st, "THÉP SÁNG BÓNG", [ax, ay], st.safe.right, D.y + D.h + 120, smoothstep(b[1] + .3, b[1] + .9, t), 34, "right");
+    else callout(st, "BỀ MẶT THÉP SÁNG BÓNG", [ax, ay], L.ax0 + 30, D.y - 50, smoothstep(b[1] + .3, b[1] + .9, t), 36, "left");
+  }
+  bandLabels(st, L, [["Nước nóng", (L.wx0 + L.wx1) / 2, "#C2410C"], ["Chân không", gc, "#0B6E8A"], ["Bên ngoài", (L.ax0 + L.ax1) / 2, "#1D5FA8"]]);
+}
+
+// ----- Scene: manufacturer figures ------------------------------------------
+function thermometer(st, x, y, h, value, color, alpha) {
+  const { ctx } = st;
+  const w = 46, bulb = 46;
+  ctx.save(); ctx.globalAlpha = alpha;
+  ctx.fillStyle = "#FFFFFF"; ctx.strokeStyle = "#C9CDD2"; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.roundRect(x - w / 2, y - h, w, h, w / 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, y + bulb * .6, bulb, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.arc(x, y + bulb * .6, bulb - 10, 0, TAU); ctx.fill();
+  const top = y - (h - 30) * value / 100;
+  ctx.beginPath(); ctx.roundRect(x - w / 2 + 10, top, w - 20, y + 20 - top, 12); ctx.fill();
+  ctx.strokeStyle = "#AEB3B9"; ctx.lineWidth = 3;
+  for (let v = 0; v <= 100; v += 20) {
+    const yy = y - (h - 30) * v / 100;
+    ctx.beginPath(); ctx.moveTo(x + w / 2 + 8, yy); ctx.lineTo(x + w / 2 + 26, yy); ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawResult(st, t, k) {
+  const { ctx, W, safe, isPortrait: P } = st;
+  const b = B[k];
+  const cards = P
+    ? [{ x: safe.left, y: 300, w: safe.w, h: 560 }, { x: safe.left, y: 900, w: safe.w, h: 420 }]
+    : [{ x: safe.left, y: 200, w: safe.w * .58 - 20, h: 540 }, { x: safe.left + safe.w * .58 + 20, y: 200, w: safe.w * .42 - 20, h: 540 }];
+  const hot = smoothstep(b[0], b[0] + .4, t), cold = smoothstep(b[1], b[1] + .4, t);
+  [[cards[0], hot], [cards[1], cold]].forEach(([c, a]) => {
+    ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = "#FFFFFF";
+    ctx.beginPath(); ctx.roundRect(c.x, c.y, c.w, c.h, 22); ctx.fill(); ctx.restore();
+  });
+  // Hot card
+  const c0 = cards[0];
+  const v1 = smoothstep(b[0] + .9, b[0] + 2.0, t), v2 = smoothstep(b[0] + 3.1, b[0] + 4.0, t);
+  const hv = lerp(0, 86, v1) - 18 * v2;
+  const th0 = P ? 340 : 360;
+  thermometer(st, c0.x + 110, c0.y + c0.h - 90, th0, hv, "#E5481B", hot);
+  text(st, "Giữ nóng", c0.x + 210, c0.y + 70, P ? 44 : 48, { align: "left", weight: 800, color: "#C2410C", alpha: hot, role: "title" });
+  const rowsHot = [["sau 1 giờ", "86°C", v1, b[0] + 1.0], ["sau 6 giờ", "68°C", v2, b[0] + 3.2]];
+  rowsHot.forEach(([lbl, val, _, t0], i) => {
+    const a = smoothstep(t0, t0 + .4, t) * hot, y = c0.y + (P ? 200 : 240) + i * (P ? 150 : 180);
+    text(st, val, c0.x + 210, y, P ? 84 : 96, { align: "left", weight: 800, alpha: a, role: "figure" });
+    text(st, lbl, c0.x + (P ? 420 : 460), y + 6, P ? 38 : 42, { align: "left", weight: 600, color: SOFT, alpha: a, role: "label" });
+  });
+  // Cold card
+  const c1 = cards[1];
+  const cv = lerp(0, 8, smoothstep(b[1] + .5, b[1] + 1.4, t));
+  thermometer(st, c1.x + 110, c1.y + c1.h - 90, P ? 220 : 360, cv, COLD, cold);
+  text(st, "Giữ lạnh", c1.x + 210, c1.y + 70, P ? 44 : 48, { align: "left", weight: 800, color: "#1D5FA8", alpha: cold, role: "title" });
+  const a2 = smoothstep(b[1] + 1.0, b[1] + 1.4, t) * cold;
+  const yc = c1.y + (P ? 200 : 240);
+  text(st, "8°C", c1.x + 210, yc, P ? 84 : 96, { align: "left", weight: 800, alpha: a2, role: "figure" });
+  text(st, "sau 6 giờ", c1.x + (P ? 380 : 400), yc + 6, P ? 38 : 42, { align: "left", weight: 600, color: SOFT, alpha: a2, role: "label" });
+  const fy = P ? 1360 : 785;
+  text(st, "Theo thông số của nhà sản xuất", P ? W / 2 : safe.left, fy, 30,
+    { align: P ? "center" : "left", weight: 500, color: SOFT, alpha: hot, role: "note" });
+}
+
+// ----- Scene: Super Clean Plus ----------------------------------------------
+function drawClean(st, t, k) {
+  const { ctx, W, safe, isPortrait: P } = st;
+  const b = B[k];
+  const s0 = TL.scenes[k].start;
+  // Title plate with a polished-steel sweep
+  const a0 = smoothstep(s0, s0 + .4, t);
+  const plate = P ? { x: safe.left, y: 300, w: safe.w, h: 220 } : { x: safe.left, y: 200, w: safe.w, h: 200 };
+  ctx.save(); ctx.globalAlpha = a0;
+  const g = ctx.createLinearGradient(plate.x, 0, plate.x + plate.w, 0);
+  g.addColorStop(0, "#A9AEB3"); g.addColorStop(.5, "#E9ECEE"); g.addColorStop(1, "#9EA3A8");
+  ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(plate.x, plate.y, plate.w, plate.h, 22); ctx.fill();
+  const sx = plate.x - 300 + (plate.w + 600) * (((t - s0) * .35) % 1);
+  ctx.save(); ctx.beginPath(); ctx.roundRect(plate.x, plate.y, plate.w, plate.h, 22); ctx.clip();
+  const sg = ctx.createLinearGradient(sx - 160, 0, sx + 160, 0);
+  sg.addColorStop(0, "rgba(255,255,255,0)"); sg.addColorStop(.5, "rgba(255,255,255,.85)"); sg.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = sg; ctx.fillRect(sx - 160, plate.y, 320, plate.h);
+  ctx.restore(); ctx.restore();
+  text(st, "SUPER CLEAN PLUS", W / 2, plate.y + plate.h * .42, P ? 64 : 84, { weight: 800, alpha: a0, letterSpacing: 4, role: "title" });
+  text(st, "Bề mặt bên trong đánh bóng siêu mịn", W / 2, plate.y + plate.h * .78, P ? 32 : 36, { weight: 600, color: "#33363B", alpha: a0, role: "subtitle" });
+
+  // Surface comparison
+  const a1 = smoothstep(b[1], b[1] + .5, t);
+  const panels = P
+    ? [{ x: safe.left, y: 580, w: safe.w, h: 330 }, { x: safe.left, y: 950, w: safe.w, h: 330 }]
+    : [{ x: safe.left, y: 450, w: safe.w / 2 - 20, h: 360 }, { x: safe.left + safe.w / 2 + 20, y: 450, w: safe.w / 2 - 20, h: 360 }];
+  panels.forEach((p, idx) => {
+    ctx.save(); ctx.globalAlpha = a1; ctx.fillStyle = "#FFFFFF";
+    ctx.beginPath(); ctx.roundRect(p.x, p.y, p.w, p.h, 20); ctx.fill();
+    // Steel surface profile
+    const base = p.y + p.h * .72;
+    ctx.beginPath(); ctx.moveTo(p.x + 30, p.y + p.h - 20);
+    for (let i = 0; i <= 120; i++) {
+      const x = p.x + 30 + (p.w - 60) * i / 120;
+      const y = idx === 0 ? base - 18 * Math.abs(Math.sin(i * .9)) - 10 * rnd(i, 9) : base - 2 * Math.sin(i * .2);
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(p.x + p.w - 30, p.y + p.h - 20); ctx.closePath();
+    const sg2 = ctx.createLinearGradient(0, base - 30, 0, p.y + p.h);
+    sg2.addColorStop(0, idx ? "#EEF0F2" : "#B5B9BE"); sg2.addColorStop(1, "#8B9096");
+    ctx.fillStyle = sg2; ctx.fill();
+    ctx.restore();
+    // Dirt particles: stuck in the rough surface, sliding off the smooth one
+    for (let i = 0; i < 7; i++) {
+      const x0 = p.x + 80 + (p.w - 160) * i / 6;
+      let x = x0, y = base - 32, al = a1;
+      if (idx === 1) {
+        const f = smoothstep(b[1] + .8, b[1] + 2.6, t);
+        x = x0 + f * (p.w * .8); al = a1 * (1 - smoothstep(.5, 1, f) * ((x > p.x + p.w - 40) ? 1 : .0));
+        if (x > p.x + p.w - 40) al = 0;
+        y = base - 30 - 30 * f * Math.sin(f * 3);
+      }
+      if (al <= 0) continue;
+      ctx.save(); ctx.globalAlpha = al; ctx.fillStyle = "#7A5A3A";
+      ctx.beginPath(); ctx.ellipse(x, y, 16, 12, .3, 0, TAU); ctx.fill(); ctx.restore();
+    }
+    const title = idx === 0 ? "Bề mặt nhám (minh họa)" : "Super Clean Plus";
+    text(st, title, p.x + 34, p.y + 50, P ? 36 : 38, { align: "left", weight: 800, color: idx ? "#0B6E8A" : SOFT, alpha: a1, role: "label" });
+    if (idx === 1) {
+      const a3 = smoothstep(b[1] + 1.6, b[1] + 2.1, t);
+      text(st, "✓ Chống bám bẩn", p.x + 34, p.y + 108, P ? 32 : 34, { align: "left", weight: 700, color: "#1E7B3A", alpha: a3, role: "label" });
+      const a4 = smoothstep(b[1] + 2.2, b[1] + 2.7, t);
+      text(st, "✓ Chống hoen gỉ", p.x + (P ? 380 : 380), p.y + 108, P ? 32 : 34, { align: "left", weight: 700, color: "#1E7B3A", alpha: a4, role: "label" });
+    } else {
+      text(st, "Vết bẩn dễ bám vào", p.x + 34, p.y + 108, P ? 32 : 34, { align: "left", weight: 600, color: SOFT, alpha: a1, role: "label" });
+    }
+  });
+}
+
+// ----- Hook, cutaway labels, outro -----------------------------------------
+function drawHook(st, t, k) {
+  const { safe, isPortrait: P } = st;
+  const b = B[k];
+  const a = smoothstep(b[0] + 2.4, b[0] + 2.9, t) * (1 - smoothstep(b[1] - .2, b[1] + .2, t));
+  if (a > 0) {
+    const x = P ? st.W / 2 : 1300, y = P ? 1340 : 470;
+    text(st, "≈ 68°C", x, y, P ? 110 : 130, { weight: 800, color: "#C2410C", alpha: a, role: "figure" });
+    text(st, "sau 6 giờ", x, y + (P ? 80 : 95), P ? 44 : 48, { weight: 600, color: SOFT, alpha: a, role: "label" });
+  }
+  if (t > b[1]) {
+    const anchor = project(vacG, .885 * Math.sin(CUT_START - .02), 3.0, .885 * Math.cos(CUT_START - .02), st);
+    const gapPt = project(vacG, .885, 3.0, 0.01, st);
+    callout(st, "LỚP CHÂN KHÔNG", gapPt, P ? safe.right : 1280, P ? 1340 : 520, smoothstep(b[1] + 1.4, b[1] + 1.9, t), P ? 40 : 44, P ? "right" : "left");
+  }
+}
+function drawInside(st, t, k) {
+  const { safe, isPortrait: P } = st;
+  const b = B[k];
+  const x = P ? safe.right : 1180, size = P ? 32 : 38, al = P ? "right" : "left";
+  const items = [
+    ["NẮP", lidG, [.4, 5.6, .05], b[0] + .9, P ? 360 : 230],
+    ["VỎ NGOÀI · THÉP KHÔNG GỈ", bodyCut, [.975, 2.2, 0], b[0] + 1.3, P ? 1290 : 640],
+    ["RUỘT TRONG · THÉP KHÔNG GỈ", bodyCut, [.795, 3.3, 0], b[0] + 1.7, P ? 1180 : 520],
+  ];
+  for (const [s, obj, [px, py, pz], t0, y] of items)
+    callout(st, s, project(obj, px, py, pz, st), x, y, smoothstep(t0, t0 + .5, t), size, al);
+  callout(st, "LỚP CHÂN KHÔNG", project(vacG, .885, 3.2, .01, st), x, P ? 1400 : 400,
+    smoothstep(b[1] + 2.0, b[1] + 2.5, t), size, al);
+}
+function drawCap(st, t, k) {
+  const { safe, isPortrait: P } = st;
+  const b = B[k];
+  const close = smootherstep(b[0] + 1.4, b[0] + 2.6, t);
+  const x = P ? safe.right : 1260, size = P ? 38 : 42, al = P ? "right" : "left";
+  callout(st, "MIỆNG BÌNH", project(bodyCut, .64, 4.78, .02, st), x, P ? 1300 : 640,
+    smoothstep(b[0] + .3, b[0] + .8, t) * (1 - close), size, al, "#E2531A");
+  callout(st, "NẮP ĐẬY KÍN", project(lidG, .7, 5.45, .02, st), x, P ? 1300 : 420,
+    smoothstep(b[0] + 2.5, b[0] + 3.0, t), size, al);
+}
+function drawOutro(st, t, k) {
+  const { ctx, W, safe, isPortrait: P } = st;
+  const s0 = TL.scenes[k].start;
+  const a = smoothstep(s0 + .3, s0 + .9, t);
+  // Product photo on a white card
+  const ph = P ? 860 : 760, pw = ph * PHOTO.width / PHOTO.height;
+  const card = P ? { x: W / 2 - 230, y: 250, w: 460, h: 940 } : { x: 380, y: 170, w: 460, h: 840 };
+  const pa = smoothstep(s0, s0 + .5, t), zoom = 1 + .03 * (t - s0) / 6;
+  ctx.save(); ctx.globalAlpha = pa;
+  ctx.shadowColor = "rgba(0,0,0,.12)"; ctx.shadowBlur = 40; ctx.shadowOffsetY = 12;
+  ctx.fillStyle = "#FFFFFF"; ctx.beginPath(); ctx.roundRect(card.x, card.y, card.w, card.h, 26); ctx.fill();
+  ctx.shadowColor = "transparent";
+  const cx = card.x + card.w / 2, cy = card.y + card.h / 2;
+  ctx.drawImage(PHOTO, cx - pw * zoom / 2, cy - ph * zoom / 2, pw * zoom, ph * zoom);
+  ctx.restore();
+  const x = P ? W / 2 : 1300, y = P ? 1300 : 430;
+  text(st, "TIGER", x, y, P ? 100 : 120, { weight: 800, alpha: a, letterSpacing: 18, role: "brand" });
+  ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = CYAN; ctx.fillRect(x - 60, y + 80, 120, 6); ctx.restore();
+  text(st, "Bình giữ nhiệt chân không", x, y + 150, P ? 44 : 48, { weight: 700, alpha: a, role: "subtitle" });
+  text(st, "MTA-J", x, y + 220, P ? 56 : 60, { weight: 800, color: "#0B6E8A", alpha: a, role: "subtitle" });
+}
+
+// ---------------------------------------------------------------------------
+// Frame
+// ---------------------------------------------------------------------------
+stage.start((t, st) => {
+  const k = sceneAt(t), K = KEYS[k];
+  backdrop(st);
+  if (is3D(k)) {
+    animate3D(t, k, st);
+    renderer.render(scene, camera);
+    st.ctx.drawImage(renderer.domElement, 0, 0, st.W, st.H);
+  }
+  if (K !== "outro") headline(st, TL.scenes[k].title, TL.scenes[k].start + .05);
+  if (K === "hook") drawHook(st, t, k);
+  if (K === "paths") drawPaths(st, t, k);
+  if (K === "inside") drawInside(st, t, k);
+  if (K === "vacuum") drawVacuum(st, t, k);
+  if (K === "rays") drawRays(st, t, k);
+  if (K === "cap") drawCap(st, t, k);
+  if (K === "result") drawResult(st, t, k);
+  if (K === "clean") drawClean(st, t, k);
+  if (K === "outro") drawOutro(st, t, k);
+  // Brief dip at each scene cut
+  const s0 = TL.scenes[k].start;
+  if (k > 0 && t < s0 + .3) {
+    st.ctx.save(); st.ctx.globalAlpha = .7 * (1 - smoothstep(s0, s0 + .3, t));
+    st.ctx.fillStyle = "#F7F7F7"; st.ctx.fillRect(0, 0, st.W, st.H); st.ctx.restore();
+  }
+  subtitles(st, t);
+});
+</script>
+</body>
+</html>

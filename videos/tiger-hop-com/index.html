@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Dùng đúng hộp trong hộp cơm giữ nhiệt TIGER 4 ngăn</title>
+<script src="timeline.js"></script>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from "three";
+import { ExplainerStage } from "/core/runtime/stage.js";
+import * as K from "./model.js";
+import { makeStudio } from "./studio.js";
+const { ss, clamp, mixn, rnd, group } = K;
+
+const TL = window.TIMELINE;
+const stage = new ExplainerStage({
+  id: "tiger-hop-com", title: document.title, duration: TL.duration, fps: 30, bg: "#c9c4bc", events: TL.events,
+  chapters: TL.scenes.map(s => ({ start: s.start, end: s.end, title: s.title }))
+});
+await document.fonts.load("600 40px Inter");
+const studio = makeStudio(stage);
+const PT = stage.isPortrait;
+const at = Object.fromEntries(TL.beats.map(b => [b.key, b.start]));
+
+// ---- instances --------------------------------------------------------------
+const BUILD = {
+  rice: () => K.riceBowl(), riceLid: () => K.riceLid(), soup: () => K.soupBowl(), soupLid: () => K.soupLid(),
+  dish: () => K.dishBowl(), dishLid: () => K.dishLid(), jar: () => K.jarBody(), jarLid: () => K.jarLid(),
+  riceCut: () => K.riceBowl("back"), riceLidCut: () => K.riceLid("back", .12), soupCut: () => K.soupBowl("back"), soupLidCut: () => K.soupLid("back"),
+  jarCut: () => K.jarBody("back"), jarLidCut: () => K.jarLid("back"),
+};
+const cache = {};
+const inst = (p, n) => { const o = (cache[n] ??= BUILD[n]()).clone(); p.add(o); return o; };
+const DIM = { rice: K.RICE, soup: K.SOUP, dish: K.DISH };
+
+// A container with its lid, contents and contact shadow
+class Box {
+  constructor(g, kind, { food = null, cut = false } = {}) {
+    this.kind = kind; this.h = DIM[kind].h; const c = cut ? "Cut" : "";
+    this.root = group(g); this.body = inst(this.root, kind + c); this.top = inst(this.root, kind + "Lid" + c); this.top.position.y = this.h;
+    this.shadow = studio.blob(kind === "rice" ? 4.9 : 5); g.add(this.shadow);
+    if (food === "rice") { this.food = K.riceFill(4.78); this.food.position.y = 6.2; }
+    if (food === "veg") this.food = K.dishVeg();
+    if (food === "meat") this.food = K.dishMeat();
+    if (food === "saucy") {                                // main dish sitting in its sauce, for a screw-lid box
+      const m = K.dishMeat(), g = new THREE.CircleGeometry(4.93, 72); g.rotateX(-Math.PI / 2);
+      this.food = group(); this.food.add(m); m.position.y = .35;
+      const s = K.mesh(this.food, g, K.phys("#7a2f10", { roughness: .12, clearcoat: .8 }), 0, 2.35, 0); s.castShadow = false;
+      this.food.userData.fill = f => { m.userData.fill(f); s.position.y = .4 + 1.95 * ss(.1, .8, f); };
+    }
+    if (food === "broth") { this.food = K.brothSurface(4.93); this.food.position.y = 3.5; }
+    if (this.food) this.root.add(this.food);
+  }
+  at(x, y, z, ry = 0) {
+    this.root.position.set(x, y, z); this.root.rotation.set(0, ry, 0);
+    this.shadow.position.set(x, .012, z); this.shadow.material.opacity = clamp(1 - y / 4); this.shadow.visible = y < 4; return this;
+  }
+  lid(lift, rot = 0, dx = 0, dz = 0, tilt = 0) {
+    this.top.position.set(dx, this.h + lift, dz); this.top.rotation.set(tilt, rot, 0, "YXZ");
+    if (this.food) this.food.visible = lift > .01;        // nothing to draw under a closed lid
+    return this;
+  }
+  press(f) { this.food.scale.y = 1 - .46 * f; }          // the lid presses the greens down
+  // tip over the lower right edge
+  tip(phi, edge = 4.7) {
+    this.root.rotation.z = -phi; this.root.position.x = edge - edge * Math.cos(phi); this.root.position.y = edge * Math.sin(phi);
+    this.root.updateMatrixWorld(true); this.shadow.position.x = 3.2 * Math.sin(phi); this.shadow.material.opacity = 1 - .45 * Math.sin(phi);
+  }
+  broth(y, t = 0) {
+    this.food.visible = y > .62; this.food.position.y = y; this.food.scale.set(1, 1, 1);
+    if (this.kind === "rice") { const r = (4.72 + .23 * (y - .5) / 6.5) / 4.93; this.food.scale.set(r, 1, r); }
+    this.food.userData.bits.rotation.y = t * .35;
+  }
+}
+class Jar {
+  constructor(g, cut = false) {
+    this.cut = cut; this.root = group(g); inst(this.root, cut ? "jarCut" : "jar"); this.top = group(this.root); inst(this.top, cut ? "jarLidCut" : "jarLid");
+    if (!cut) { this.hinge = group(this.top); const l = K.jarLatch(); l.position.set(0, -3.6, -6.8); this.hinge.add(l); this.hinge.position.set(0, 1.5, 6.8); }
+    this.shadow = studio.blob(6.6); g.add(this.shadow); this.lid(0).latch(0);
+  }
+  at(x, y, z, ry = 0) { this.root.position.set(x, y, z); this.root.rotation.y = ry; this.shadow.position.set(x, .011, z); this.shadow.material.opacity = clamp(1 - y / 5); return this; }
+  lid(lift, dx = 0, dz = 0) { this.top.position.set(dx, K.JAR.mouth + lift, dz); return this; }
+  latch(open) { if (this.hinge) this.hinge.rotation.x = -1.45 * open; return this; }
+}
+// Splash and drip beads: deterministic ballistic particles
+class Beads {
+  constructor(g, n = 40, r = .13) {
+    this.n = n; this.m = new THREE.InstancedMesh(new THREE.SphereGeometry(r, 14, 10), K.M.broth, n);
+    this.m.frustumCulled = false; this.m.castShadow = true; g.add(this.m); this.M = new THREE.Matrix4();
+  }
+  // src(t) -> {x, y, z, floor, k}; up/out set the launch speed (cm/s)
+  set(t, src, { up = 16, out = 6, g = 90, life = .55 } = {}) {
+    for (let i = 0; i < this.n; i++) {
+      const ph = rnd(i, 1) * life, c = Math.floor((t - ph) / life), age = t - ph - c * life, s = src(t - age);
+      let sc = 0, x = 0, y = 0, z = 0;
+      if (s && rnd(i, c + 3) < s.k) {
+        const a = rnd(i, c + 5) * 6.283, o = out * (.3 + rnd(i, c + 7)), u = up * (.4 + .6 * rnd(i, c + 9));
+        x = s.x + Math.cos(a) * o * age; z = s.z + Math.sin(a) * o * age; y = s.y + u * age - g * age * age / 2;
+        sc = y > s.floor ? .45 + .75 * rnd(i, c + 11) : 0;
+      }
+      this.M.makeScale(sc, sc, sc).setPosition(x, y, z); this.m.setMatrixAt(i, this.M);
+    }
+    this.m.instanceMatrix.needsUpdate = true;
+  }
+}
+// Stream falling from y0 to y1 between times a and b
+const G = 170;
+function pour(st, t, a, b, x, y0, y1, z, k = 1, seed = 0) {
+  const lead = Math.max(0, t - a), tail = Math.max(0, t - b);
+  const bot = Math.max(y1, y0 - 26 * lead - G * lead * lead / 2), top = Math.max(y1, y0 - 26 * tail - G * tail * tail / 2);
+  st.userData.set(x, top, t < a ? top : bot, z, t, t < a ? 0 : k, seed);
+}
+const drop = (t, a, d, h) => { const f = clamp((t - a) / d); return h * (1 - ss(0, 1, f)); };   // settle from height h
+
+// ---- shots --------------------------------------------------------------------
+// cam: [[time, {target, yaw, pitch, size}], …] eased between keys
+const SHOTS = [];
+const shot = (start, build, cam) => SHOTS.push({ start, build, cam });
+const pick = (land, port) => (PT ? port : land);
+
+// 1. Soup goes into the rice box, the lid goes on, it tips and leaks
+{
+  const p0 = .5, p1 = at.leak - .35, lidOn = at.leak + .15, tip0 = at.leak + 1.45, back = at.reason - .1;
+  shot(0, g => {
+    const box = new Box(g, "rice", { food: "broth" }), s = K.stream(g, .42), beads = new Beads(g, 34, .12), drips = new Beads(g, 46, .12);
+    const leaks = [0, 1, 2, 3].map(() => K.stream(g, .2)), pud = K.puddle(g, 2);
+    const wet = K.mesh(box.root, new THREE.TorusGeometry(5.33, .1, 12, 60, 1.5), K.M.broth); wet.rotation.set(Math.PI / 2, 0, -.75, "XYZ"); wet.position.y = 7.68;
+    const v = new THREE.Vector3(), ang = [.02, -.24, .27, -.5];
+    return t => {
+      const level = mixn(.6, 6.3, ss(p0 + .3, p1 + .1, t));
+      box.at(0, 0, 0); box.broth(level + .05 * Math.sin(t * 13) * (1 - ss(p1, p1 + .8, t)), t);
+      pour(s, t, p0, p1 - .35, .4, 32, level, .2);
+      beads.set(t, q => q > p0 + .35 && q < p1 - .1 ? { x: .4, y: mixn(.6, 6.3, ss(p0 + .3, p1 + .1, q)), z: .2, floor: level, k: .8 } : null, { up: 17, out: 5 });
+      const lf = ss(lidOn, lidOn + .95, t); box.lid(16 * (1 - lf), -.5, 0, -5 * (1 - lf)); box.top.visible = t > lidOn;
+      const phi = .74 * ss(tip0, tip0 + 1.3, t) * (1 - ss(back, back + 1.0, t));
+      box.tip(phi);
+      const flow = ss(.38, .62, phi) * (1 - .25 * ss(tip0 + 2, back, t));
+      wet.visible = phi > .3; wet.scale.setScalar(1); wet.material.opacity = 1;
+      leaks.forEach((l, i) => {
+        v.set(5.36 * Math.cos(ang[i]), 7.66, 5.36 * Math.sin(ang[i])); box.root.localToWorld(v);
+        l.userData.set(v.x, v.y, .02, v.z, t, flow * [1, .8, .7, .45][i] * (.85 + .15 * Math.sin(t * 5 + i * 2)), i + 3);
+      });
+      v.set(5.36, 7.66, 0); box.root.localToWorld(v); const X = v.x, open = tip0 + .75;
+      drips.set(t, q => q > open && q < back + .3 ? { x: X, y: .1, z: 0, floor: 0, k: .75 } : null, { up: 15, out: 12 });
+      pud.userData.set(10.1 + .8 * ss(open, back, t), .2, 5.4 * Math.sqrt(clamp((t - open) / (back - open + .6))), 1.15);
+    };
+  }, [[0, { target: [0, 5.2, 0], yaw: -10, pitch: 36, size: pick([19, 16], [15, 18]) }], [at.leak - .4, { target: [0, 5.4, 0], yaw: -4, pitch: 33, size: pick([18, 15], [14, 18]) }],
+    [tip0 + .9, { target: pick([4.5, 5.6, 0], [4.6, 5.6, 0]), yaw: 6, pitch: 17, size: pick([28, 17], [24, 21]) }], [at.reason + 2, { target: pick([5, 5.4, 0], [5, 5.4, 0]), yaw: 12, pitch: 18, size: pick([27, 16.5], [23.4, 21]) }]]);
+}
+// 2. What the box is for
+shot(at.reason + 1.25, g => {
+  const box = new Box(g, "rice", { food: "rice" });
+  return t => { const s0 = at.reason + 1.25; box.at(0, 0, 0, .1); const l = ss(s0 + .2, s0 + 1.6, t); box.lid(4.6 - .8 * l, -.5 + .3 * l, 0, -5.5, .35); };
+}, [[at.reason + 1.2, { target: [0, 7.4, 0], yaw: 14, pitch: 31, size: pick([22, 18], [15.4, 20]) }], [at.open, { target: [0, 7.4, 0], yaw: 4, pitch: 28, size: pick([21, 17], [14.6, 19]) }]]);
+
+// 3. The four containers come out of the jar
+{
+  const s0 = at.open;
+  const spot = pick({ rice: [-18, 9], soup: [-6.2, 11], soupB: [6.2, 11], dish: [18, 9], jar: [0, -7] }, { rice: [-6.3, 5], dish: [6.3, 5], soup: [-6.3, 24], soupB: [6.3, 24], jar: [0, -16] });
+  const inJar = { soup: .9, rice: 6.35, soupB: 15.4, dish: 20.85 };
+  shot(s0, g => {
+    const jar = new Jar(g).at(spot.jar[0], 0, spot.jar[1], .12);
+    const b = { rice: new Box(g, "rice", { food: "rice" }), soup: new Box(g, "soup", { food: "broth" }), soupB: new Box(g, "soup", { food: "saucy" }), dish: new Box(g, "dish", { food: "veg" }) };
+    const order = ["dish", "soupB", "rice", "soup"];
+    return t => {
+      jar.latch(ss(s0 + .5, s0 + 1.0, t));
+      const u = ss(s0 + .95, s0 + 1.7, t), q = ss(s0 + 1.5, s0 + 2.6, t), dn = ss(s0 + 2.0, s0 + 2.9, t);
+      jar.top.position.set(pick(16, 13) * q, K.JAR.mouth + 11 * u - (K.JAR.mouth + 11) * dn, pick(-7, -6) * q);
+      order.forEach((n, i) => {
+        const a = s0 + 1.75 + i * .82, f = clamp((t - a) / 1.45), up = ss(0, .42, f), go = ss(.3, .95, f), down = ss(.52, 1, f);
+        const y0 = inJar[n], hi = 23.5 + (n === "rice" ? 1 : 0), y = mixn(mixn(y0, Math.max(hi, y0 + 5), up), 0, down);
+        b[n].at(mixn(spot.jar[0], spot[n][0], go), y, mixn(spot.jar[1], spot[n][1], go));
+        b[n].shadow.visible = go > .6 && y < 4;
+      });
+      const lift = (n, k, d) => ss(k - .15, k + .75, t) * d;
+      const r = lift("rice", at.rice, 1), s = lift("soup", at.soup, 1), d = lift("dish", at.dish, 1);
+      b.rice.lid(4.4 * r, -.45 + .3 * r, 0, -5.5 * r, .35 * r);
+      const shut = 1 - ss(at.dish - 1.0, at.dish + .1, t), s2 = lift("soup", at.soup + .45, 1) * shut;       // closed again before the white lid opens
+      for (const [n, q] of [["soup", s * shut], ["soupB", s2]]) b[n].lid(1.0 * ss(0, .55, q) + 4.2 * ss(.45, 1, q), -.5 + 4.2 * ss(0, .7, q), 0, -5.2 * ss(.45, 1, q), .3 * ss(.45, 1, q));
+      b.soupB.press(1 - ss(.45, .8, s2)); b.dish.lid(5 * d, 0, 0, -5 * d, -.3 * d); b.dish.press(1 - ss(0, .35, d));
+    };
+  }, [[s0, { target: pick([0, 12, -4], [0, 13.5, -4]), yaw: 6, pitch: 15, size: pick([50, 31], [25, 34]) }], [s0 + 1.6, { target: pick([0, 13, 0], [0, 15, 0]), yaw: 4, pitch: 17, size: pick([52, 36], [27, 42]) }],
+    [s0 + 5.0, { target: pick([0, 8.5, 4], [0, 8, 8]), yaw: 0, pitch: pick(20, 27), size: pick([50, 28], [27, 40]) }], [at.rice - .5, { target: pick([0, 8, 4], [0, 8, 8]), yaw: 0, pitch: pick(20, 27), size: pick([49, 27], [27, 40]) }],
+    [at.rice + .7, { target: [spot.rice[0], 7.3, spot.rice[1]], yaw: -8, pitch: 30, size: pick([22, 18], [16, 21]) }], [at.soup - .55, { target: [spot.rice[0], 7.3, spot.rice[1]], yaw: -4, pitch: 29, size: pick([21, 17.2], [15.5, 20]) }],
+    [at.soup + .7, { target: [0, 5.2, spot.soup[1]], yaw: -4, pitch: 32, size: pick([30, 16.5], [26.4, 20]) }], [at.dish - .6, { target: [0, 5.2, spot.soup[1]], yaw: 2, pitch: 31, size: pick([29, 16], [25.6, 20]) }],
+    [at.dish + .75, { target: [spot.dish[0], 5, spot.dish[1]], yaw: 4, pitch: 33, size: pick([20, 15.5], [16, 19]) }], [at.compare + .4, { target: [spot.dish[0], 5, spot.dish[1]], yaw: 9, pitch: 32, size: pick([19.4, 15], [15.6, 19]) }]]);
+}
+// 4. The three dark lids side by side
+{
+  shot(at.compare - .2, g => {
+    const a = new Box(g, "rice"), b = new Box(g, "soup"), c = new Box(g, "soup"), p = pick([[-12.6, 0], [0, 0], [12.6, 0]], [[0, -7], [-6.2, 6], [6.2, 6]]);
+    return t => { a.at(p[0][0], 0, p[0][1]).lid(0, -.45); b.at(p[1][0], 0, p[1][1]).lid(0, -.5); c.at(p[2][0], 0, p[2][1]).lid(0, -.5); };
+  }, [[at.compare - .2, { target: [0, 5, 0], yaw: -10, pitch: 45, size: pick([40, 16], [26, 24]) }], [at.ricecut + .4, { target: [0, 4.6, 0], yaw: 8, pitch: 32, size: pick([39, 15], [25.6, 23]) }]]);
+}
+// 5. Section: the rice lid only rests on the rim, so liquid runs through the gap
+{
+  const s0 = at.ricecut - .1, tp = at.ricecut + 2.35;
+  shot(s0, g => {
+    const box = new Box(g, "rice", { cut: true }), liq = K.tiltLiquid(4.95, .3, () => 8.6); box.root.add(liq);
+    const run = group(box.root), path = [[4.78, 7.9], [4.8, 8.06], [5.0, 8.07], [5.34, 8.06], [5.345, 7.95], [5.345, 7.66]], ribbon = [];
+    const sh = new THREE.Shape([[4.6, 7.8], [4.6, 8.12], [5.41, 8.12], [5.41, 7.68], [5.28, 7.68], [5.28, 8.0], [4.97, 8.0], [4.97, 7.8]].map(p => new THREE.Vector2(...p)));
+    const film = K.mesh(run, new THREE.ExtrudeGeometry(sh, { depth: 1.5, bevelEnabled: false }), K.M.broth, 0, 0, -1.52);
+    const st = [0, 1, 2].map(() => K.stream(g, .19)), pud = K.puddle(g, 5), drips = new Beads(g, 36, .11), v = new THREE.Vector3();
+    return t => {
+      box.at(0, 0, 0).lid(0, 0); const phi = .72 * ss(tp, tp + 1.25, t); box.tip(phi);
+      const f = clamp((t - tp - .75) / 2.8), sl = Math.sin((t - tp) * 6) * .06 * Math.exp(-Math.max(0, t - tp - .6) * 1.6) * (t > tp ? 1 : 0);
+      liq.userData.set(5.6 - .9 * f, phi + sl); const on = ss(.5, .6, phi); film.visible = on > .02;
+      st.forEach((l, i) => { v.set(5.35, 7.68, -.12 - i * .75); box.root.localToWorld(v); l.userData.set(v.x, v.y, .02, v.z, t, on * [1, .7, .5][i], i); });
+      v.set(5.35, 7.68, 0); box.root.localToWorld(v); const X = v.x;
+      drips.set(t, q => q > tp + 1.05 ? { x: X, y: .1, z: -.4, floor: 0, k: .7 } : null, { up: 14, out: 10 });
+      pud.userData.set(10.3, -.3, 4.6 * Math.sqrt(clamp((t - tp - 1) / 3)), 1.15);
+    };
+  }, [[s0, { target: [0, 5, 0], yaw: 4, pitch: 10, size: pick([20, 12], [14, 14]) }], [at.ricecut + 1.1, { target: [4.3, 7.75, 0], yaw: 14, pitch: 10, size: pick([7.5, 4.6], [5.2, 6]) }], [tp - .15, { target: [4.4, 7.75, 0], yaw: 17, pitch: 10, size: pick([7, 4.4], [5, 6]) }],
+    [tp + 1.3, { target: pick([5, 5.8, 0], [4.8, 5.8, 0]), yaw: 8, pitch: 11, size: pick([26, 16], [22.5, 19]) }], [at.soupcut + .3, { target: pick([5.4, 5.8, 0], [5, 5.8, 0]), yaw: 13, pitch: 12, size: pick([25, 15.6], [22, 19]) }]]);
+}
+// 6. The soup lid screws down …
+{
+  const s0 = at.soupcut - .1, cut = at.soupcut + 1.95, tp = at.soupcut + 3.75;
+  const twist = (box, t, a, d) => { const f = ss(a, a + d, t); box.lid(1.05 * (1 - f), -.5 + 4.4 * (1 - f)); };
+  shot(s0, g => {
+    const box = new Box(g, "soup", { food: "broth" });
+    return t => { box.at(0, 0, 0); box.broth(3.4, 0); twist(box, t, s0 + .25, 1.7); };
+  }, [[s0, { target: [0, 3.4, 0], yaw: -14, pitch: 22, size: pick([18, 9.5], [14.4, 13]) }], [cut + .4, { target: [0, 3.2, 0], yaw: 0, pitch: 15, size: pick([16.5, 8.5], [13.8, 12]) }]]);
+  // … and in section the thread and gasket hold the liquid when tipped
+  shot(cut, g => {
+    const box = new Box(g, "soup", { cut: true }), liq = K.tiltLiquid(4.99, .2, () => 4.5); box.root.add(liq);
+    return t => {
+      box.at(0, 0, 0).lid(0, 0); const phi = .62 * ss(tp, tp + 1.1, t); box.tip(phi, 4.75);
+      const sl = Math.sin((t - tp) * 6) * .07 * Math.exp(-Math.max(0, t - tp - .5) * 1.5) * (t > tp ? 1 : 0); liq.userData.set(3.0, phi + sl);
+    };
+  }, [[cut, { target: [0, 3, 0], yaw: 0, pitch: 10, size: pick([16, 8.2], [13.8, 12]) }], [cut + 1.0, { target: [4.9, 4.2, 0], yaw: 14, pitch: 9, size: pick([5.6, 3.5], [4.2, 5]) }], [tp - .1, { target: [4.9, 4.2, 0], yaw: 18, pitch: 9, size: pick([5.3, 3.4], [4, 5]) }],
+    [tp + 1.1, { target: [1, 4.2, 0], yaw: 6, pitch: 10, size: pick([19, 11.5], [15, 15]) }], [at.fillrice, { target: [1, 4.2, 0], yaw: 10, pitch: 11, size: pick([18, 11], [14.6, 15]) }]]);
+  // 8. Fill the soup box
+  const f0 = at.fillsoup, end = f0 + 2.0;
+  SHOTS.push({ start: f0 - .15, build: g => {
+    const box = new Box(g, "soup", { food: "broth" }), two = new Box(g, "soup", { food: "saucy" }), X = 6.4, s = K.stream(g, .4), beads = new Beads(g, 30, .11);
+    return t => {
+      const lv = q => mixn(.5, 3.15, ss(f0 + .35, end + .3, q)); box.at(-X, 0, 0); two.at(X, 0, 0); box.broth(lv(t) + .04 * Math.sin(t * 13) * (1 - ss(end, end + .9, t)), t);
+      pour(s, t, f0 + .1, end - .2, .4 - X, 30, lv(t), .2);
+      beads.set(t, q => q > f0 + .5 && q < end + .1 ? { x: .4 - X, y: lv(q), z: .2, floor: lv(t), k: .75 } : null, { up: 15, out: 5 });
+      const a = f0 + 2.35, dn = ss(a, a + .85, t), tw = ss(a + .85, a + 2.5, t); for (const b of [box, two]) { b.lid(14 * (1 - dn) + 1.05 * (1 - tw), -.5 + 4.4 * (1 - tw), 0, -4 * (1 - dn)); b.top.visible = t > a; }
+      two.food.userData.fill(clamp((t - f0 - .2) / 1.9)); two.press(ss(a + .35, a + .85, t));
+    };
+  }, cam: [[f0 - .2, { target: [0, 3.6, 0], yaw: 8, pitch: 37, size: pick([30, 14.5], [25.8, 19]) }], [f0 + 2.6, { target: [0, 3.4, 0], yaw: 2, pitch: 33, size: pick([29, 14], [25.4, 18]) }], [at.filldish, { target: [0, 3.2, 0], yaw: -6, pitch: 26, size: pick([28, 12.5], [25, 17]) }]] });
+}
+// 7. Fill the rice box
+shot(at.fillrice - .15, g => {
+  const box = new Box(g, "rice", { food: "rice" }), f0 = at.fillrice;
+  return t => { box.at(0, 0, 0, .1); box.food.userData.fill(clamp((t - f0 - .35) / 2.5)); const l = ss(f0 + 3.0, f0 + 4.0, t); box.lid(17 * (1 - l), -.45, 0, -5 * (1 - l)); box.top.visible = t > f0 + 3.0; };
+}, [[at.fillrice - .2, { target: [0, 5.6, 0], yaw: -12, pitch: 37, size: pick([20, 16], [15, 19]) }], [at.fillrice + 3, { target: [0, 5.6, 0], yaw: 0, pitch: 33, size: pick([18.5, 14.5], [14.4, 18]) }], [at.fillsoup, { target: [0, 5.2, 0], yaw: 10, pitch: 24, size: pick([18, 13.5], [14.2, 17]) }]]);
+// 9. The dry dish
+shot(at.filldish - .15, g => {
+  const a = new Box(g, "dish", { food: "veg" }), f0 = at.filldish, k = f0 + 2.3;
+  return t => {
+    a.at(0, 0, 0); a.food.userData.fill(clamp((t - f0 - .15) / 1.8));
+    const l = ss(k, k + .85, t); a.lid(14 * (1 - l), 0, 0, -4 * (1 - l)); a.top.visible = t > k; a.press(ss(k + .4, k + .8, t));   // the lid presses the greens down
+  };
+}, [[at.filldish - .2, { target: [0, 3.2, 0], yaw: -8, pitch: 38, size: pick([18, 13.5], [14.8, 17]) }], [at.stack, { target: [0, 3.2, 0], yaw: 8, pitch: 30, size: pick([17, 12.5], [14.4, 16]) }]]);
+// 10. Into the jar (jar shown in section), then lid and latch
+{
+  const s0 = at.stack, whole = s0 + 5.1;
+  shot(s0 - .15, g => {
+    const jar = new Jar(g, true), list = [["soup", .9], ["rice", 6.35], ["soup", 15.4], ["dish", 20.85]].map(([k, y]) => [new Box(g, k), y]);
+    return t => {
+      jar.at(0, 0, 0);
+      list.forEach(([b, y], i) => { const a = s0 + .15 + i * .9; b.at(0, y + drop(t, a, 1.0, 34 - y * .55), 0).lid(0, -.45); b.root.visible = t > a; b.shadow.visible = false; });
+      const l = ss(s0 + 4.0, s0 + 4.9, t); jar.lid(15 * (1 - l)); jar.top.visible = t > s0 + 4.0;
+    };
+  }, [[s0 - .2, { target: [0, 11.5, 0], yaw: 12, pitch: 17, size: pick([30, 30], [22, 33]) }], [whole + .4, { target: [0, 13.2, 0], yaw: 2, pitch: 10, size: pick([28, 29], [20, 32]) }]]);
+  shot(whole, g => {
+    const jar = new Jar(g);
+    return t => { jar.at(0, 0, 0).latch(1 - ss(whole + .55, whole + 1.05, t)); };
+  }, [[whole, { target: [0, 13.2, 0], yaw: 2, pitch: 10, size: pick([28, 29], [20, 32]) }], [whole + .8, { target: [0, 18.6, 0], yaw: 14, pitch: 11, size: pick([20, 14], [15.5, 20]) }], [at.upright, { target: [0, 18.4, 0], yaw: 6, pitch: 11, size: pick([20, 14], [15.5, 20]) }]]);
+}
+// 11. Carried upright
+shot(at.upright - .15, g => {
+  const jar = new Jar(g), u = at.upright;
+  return t => { const y = 4 * ss(u + .1, u + 1.1, t) - 4 * ss(u + 2.5, u + 3.4, t), x = mixn(-5, 5, ss(u + .3, u + 3.2, t)); jar.at(pick(1.3, .7) * x, y + .25 * Math.sin((t - u) * 5) * clamp(y / 4), 0, -.1); };
+}, [[at.upright - .2, { target: [0, 14, 0], yaw: 6, pitch: 9, size: pick([34, 32], [24, 35]) }], [at.r1, { target: [0, 14, 0], yaw: 0, pitch: 9, size: pick([34, 32], [24, 35]) }]]);
+// 12. Recap
+{
+  const d = pick(8.5, 7.5);
+  shot(at.r1 - .2, g => {
+    const a = new Box(g, "rice", { food: "rice" }), b = new Box(g, "soup", { food: "broth" });
+    return t => {
+      a.at(-d, 0, 0); const l = ss(at.r1 + 1.35, at.r1 + 2.2, t); a.lid(4.4 * (1 - l), -.45, 0, -5.5 * (1 - l), .35 * (1 - l));
+      b.at(d, 0, 0); b.broth(3.15, 0); const k = ss(at.r2 + .5, at.r2 + 1.2, t), w = ss(at.r2 + 1.15, at.r2 + 2.6, t);
+      b.lid(4.4 * (1 - k) + 1.05 * (1 - w), -.5 + 4.4 * (1 - w), 0, -5.2 * (1 - k), .3 * (1 - k));
+    };
+  }, [[at.r1 - .2, { target: [-d, 7.2, 0], yaw: 8, pitch: 30, size: pick([22, 18], [15.6, 21]) }], [at.r2 - .5, { target: [-d, 6, 0], yaw: 3, pitch: 27, size: pick([19, 14.6], [14.6, 18]) }],
+    [at.r2 + .6, { target: [d, 4.8, 0], yaw: 0, pitch: 30, size: pick([19, 13.5], [15, 18]) }], [at.end, { target: [d, 3.9, 0], yaw: -8, pitch: 24, size: pick([18, 11.5], [14.6, 16]) }]]);
+}
+// 13. The whole set, arranged like the product photo
+shot(at.end - .3, g => {
+  new Jar(g).at(0, 0, -3, .05);
+  const p = pick({ soup: [-18.5, 2], veg: [-10.5, 11], meat: [10.5, 11], rice: [18.5, 2] }, { soup: [-11.8, 3], veg: [-6.6, 14], meat: [6.6, 14], rice: [11.6, 2] });
+  const o = { soup: new Box(g, "soup", { food: "broth" }), veg: new Box(g, "dish", { food: "veg" }), meat: new Box(g, "soup", { food: "saucy" }), rice: new Box(g, "rice", { food: "rice" }) };
+  for (const n in o) { o[n].at(p[n][0], 0, p[n][1]).lid(9); o[n].top.visible = false; }
+  return () => {};
+}, [[at.end - .3, { target: pick([0, 11.5, 2], [0, 11.5, 2]), yaw: -9, pitch: 17, size: pick([50, 31], [35, 42]) }], [TL.duration, { target: pick([0, 11.5, 2], [0, 11.5, 2]), yaw: 5, pitch: 15, size: pick([47, 29], [33, 38]) }]]);
+
+SHOTS.sort((a, b) => a.start - b.start);
+const FADE = .45;
+function drawShot(i, t) {
+  const s = SHOTS[i];
+  SHOTS.forEach((o, k) => { if (o.g) o.g.visible = k === i; });
+  if (!s.g) { s.g = group(studio.scene); s.update = s.build(s.g); }
+  s.update(t);
+  let a = s.cam[0], b = a; for (const k of s.cam) { if (k[0] <= t) a = b = k; else { b = k; break; } }
+  const f = a === b ? 0 : ss(a[0], b[0], t), L = (x, y) => mixn(x, y, f), A = a[1], B = b[1];
+  // sizes interpolate in log space so push-ins feel even
+  studio.look({ target: A.target.map((v, j) => L(v, B.target[j])), yaw: L(A.yaw, B.yaw), pitch: L(A.pitch, B.pitch), size: A.size.map((v, j) => Math.exp(L(Math.log(v), Math.log(B.size[j])))) });
+  studio.renderer.render(studio.scene, studio.camera);
+}
+
+// ---- captions -------------------------------------------------------------------
+const FONT = "Inter, Arial, sans-serif";
+function wrapLines(ctx, s, maxW) {
+  const words = s.split(" "), lines = []; let cur = words[0];
+  for (const w of words.slice(1)) { if (ctx.measureText(cur + " " + w).width <= maxW) cur += " " + w; else { lines.push(cur); cur = w; } }
+  lines.push(cur); return lines;
+}
+function subtitles(st, t) {
+  const c = TL.beats.find(b => t >= b.start - .05 && t < Math.min(b.end, b.speechEnd + .5)); if (!c) return;
+  const { ctx, W, safe, isPortrait: P } = st, size = P ? 42 : 38, lh = size * 1.34;
+  const a = Math.min(ss(c.start - .05, c.start + .15, t), 1 - ss(c.speechEnd + .3, c.speechEnd + .5, t));
+  ctx.save(); ctx.font = `600 ${size}px ${FONT}`;
+  let mw = P ? safe.w - 80 : 1500, lines = wrapLines(ctx, c.text, mw); const n = lines.length;
+  if (n > 1) for (let w = mw - 20; w > 200; w -= 20) { const l = wrapLines(ctx, c.text, w); if (l.length > n) break; lines = l; }   // balanced lines
+  const bw = Math.max(...lines.map(l => ctx.measureText(l).width)) + 60, bh = lines.length * lh + 28, by = (P ? safe.bottom - 30 : safe.bottom - 8) - bh;
+  ctx.globalAlpha = a * .86; ctx.fillStyle = "#16181C"; ctx.beginPath(); ctx.roundRect(W / 2 - bw / 2, by, bw, bh, 14); ctx.fill(); ctx.restore();
+  lines.forEach((l, i) => st.drawText(l, W / 2, by + 14 + lh * (i + .5) + 1, { family: FONT, weight: 600, size, color: "#FFFFFF", align: "center", baseline: "middle", alpha: a, role: "caption" }));
+}
+
+stage.start((t, st) => {
+  const { ctx, W, H } = st;
+  let i = 0; SHOTS.forEach((s, k) => { if (t >= s.start) i = k; });
+  const f = i ? ss(SHOTS[i].start, SHOTS[i].start + FADE, t) : 1;
+  if (f < 1) { drawShot(i - 1, t); ctx.drawImage(studio.renderer.domElement, 0, 0, W, H); }
+  drawShot(i, t);
+  ctx.save(); ctx.globalAlpha = f; ctx.drawImage(studio.renderer.domElement, 0, 0, W, H); ctx.restore();
+  subtitles(st, t);
+  const e = Math.max(1 - ss(0, .4, t), ss(TL.duration - .7, TL.duration - .05, t));
+  if (e > 0) { ctx.save(); ctx.globalAlpha = e; ctx.fillStyle = "#c9c4bc"; ctx.fillRect(0, 0, W, H); ctx.restore(); }
+});
+</script>
+</body>
+</html>

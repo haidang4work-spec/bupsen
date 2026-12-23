@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>16 menu nấu của nồi cơm điện TIGER JPW-G</title>
+<script src="timeline.js"></script>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from "three";
+import { ExplainerStage } from "/core/runtime/stage.js";
+import * as K from "./kit.js";
+import { DISHES, VIEW } from "./dishes.js";
+import { makeStudio } from "./studio.js";
+const { ss, clamp, mixn, rnd, group } = K;
+
+const TL = window.TIMELINE;
+const stage = new ExplainerStage({
+  id: "tiger-16-menu", title: document.title, duration: TL.duration, fps: 30, bg: "#e9e4dc", events: TL.events,
+  chapters: TL.scenes.map(s => ({ start: s.start, end: s.end, title: s.title }))
+});
+await document.fonts.load("600 40px Inter");
+const load = src => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+const IMG = Object.fromEntries(await Promise.all(["panel", "table", "kitchen", "open", "inner"].map(async n => [n, await load(`assets/${n}.jpg`)])));
+const BLANK = await load("assets/lcd-blank.png");
+const studio = makeStudio(stage);
+while (!studio.wood.userData.ready) await new Promise(r => setTimeout(r, 20));
+const PT = stage.isPortrait, FONT = "Inter, Arial, sans-serif";
+const at = Object.fromEntries(TL.beats.map(b => [b.key, b.start]));
+
+// ---- the real control panel (photo, 2400 px wide) ------------------------------
+const q = (x, y) => [(x + 400) * 1.2, (y + 460) * 1.2];                  // measured on a crop of the photo
+const BTN = { Cancel: [111, 161, 88], Start: [1136, 167, 90], KeepWarm: [179, 328, 58], Timer: [1065, 332, 59], left: [694, 440, 62], right: [841, 434, 62] };
+for (const k in BTN) { const [x, y, r] = BTN[k]; BTN[k] = [...q(x, y), r * 1.2]; }
+const LAMP = { Start: q(1136, 99), KeepWarm: q(176, 299), Timer: q(1068, 303) };
+const LCD = [931, 689, 595, 242];
+const row1 = (a, b) => [a, 118, b - a, 30], row2 = (a, b) => [a, 156, b - a, 32];
+const WORD = { Eco: row1(388, 444), Plain: row1(451, 521), Premium: row1(527, 613), Quick: row1(620, 677), Limited: row1(680, 855), Long: row2(389, 501), Brown: row2(503, 570), Porridge: row2(573, 664), GABA: row2(666, 744), Multi: row2(746, 851) };
+const SIDE = { Sweet: [379, 134, 1], Mixed: [379, 177, 1], Sushi: [379, 220, 1], Soup: [866, 137, -1], Cake: [866, 177, -1], Clean: [866, 220, -1] };
+// Menus in the order the arrow keys step through them, with the display words each lights up
+const ORDER = [["eco", "Eco"], ["plain", "Plain"], ["premium", "Premium"], ["quick", "Quick"], ["limited", "Limited"], ["long", "Long"], ["brown", "Brown"], ["porridge", "Porridge"], ["bporridge", "Brown", "Porridge"], ["gaba", "Brown", "GABA"], ["multi", "Multi"], ["sweet", "Sweet"], ["mixed", "Mixed"], ["sushi", "Sushi"], ["soup", "Soup"], ["cake", "Cake"], ["clean", "Clean"]];
+const idx = Object.fromEntries(ORDER.map((o, i) => [o[0], i]));
+
+// Selected menu + key being pressed at time t
+const STEPS = [[-1, idx.plain, null]];                                   // [time, menu index, key]
+{
+  let cur = idx.plain;
+  for (let i = 0; i < 4; i++) STEPS.push([at.arrows + .75 + i * .55, ++cur, "right"]);
+  for (let i = 0; i < 4; i++) STEPS.push([at.arrows + 3.05 + i * .3, --cur, "left"]);
+  for (const b of TL.beats) if (b.key in idx && b.key !== "plain") {
+    const n = ORDER.length, to = idx[b.key]; let d = ((to - cur) % n + n) % n; if (d > n / 2) d -= n;
+    const c = Math.abs(d), gap = Math.min(.3, .75 / c); for (let i = 0; i < c; i++) { cur = (cur + Math.sign(d) + n) % n; STEPS.push([b.start - .15 - gap * (c - 1 - i), cur, d > 0 ? "right" : "left"]); }
+  }
+  STEPS.sort((a, b) => a[0] - b[0]);
+}
+const stepAt = t => { let s = STEPS[0]; for (const x of STEPS) if (x[0] <= t) s = x; return s; };
+
+// Draw the panel photo: `src` = [x, y, w, h] of the photo into `dst` on the canvas
+function panel(ctx, t, src, dst, { focus = [], lamps = [], pressed = [] } = {}) {
+  const k = dst[2] / src[2], [ts, sel, key] = stepAt(t);
+  ctx.save(); ctx.beginPath(); ctx.rect(...dst); ctx.clip();
+  ctx.translate(dst[0] - src[0] * k, dst[1] - src[1] * k); ctx.scale(k, k);
+  ctx.drawImage(IMG.panel, 0, 0, 2400, 1600);
+  // display: the other menus fade back, the selected one blinks
+  const since = t - ts, on = since < .45 || (since - .45) % 1 > .42, words = ORDER[sel].slice(1);
+  const sub = ([x, y, w, h]) => [...q(x, y), w * 1.2, h * 1.2];
+  for (const n in WORD) {
+    const [x, y, w, h] = sub(WORD[n]), act = words.includes(n);
+    if (act && on) { ctx.save(); ctx.globalCompositeOperation = "multiply"; ctx.globalAlpha = .95; ctx.filter = "contrast(2.4) brightness(1.3)"; ctx.drawImage(IMG.panel, x, y, w, h, x, y, w, h); ctx.restore(); }
+    else { ctx.globalAlpha = act ? .93 : .55; ctx.drawImage(BLANK, x - LCD[0], y - LCD[1], w, h, x, y, w, h); ctx.globalAlpha = 1; }
+  }
+  for (const n of words) if (SIDE[n] && on) { const [x, y, d] = SIDE[n], [X, Y] = q(x, y); ctx.fillStyle = "#1d1e1f"; ctx.beginPath(); ctx.moveTo(X - 5 * d, Y); ctx.lineTo(X + 13 * d, Y - 11); ctx.lineTo(X + 13 * d, Y + 11); ctx.fill(); }
+  // keys dip when pressed
+  const down = [...pressed]; if (key && since < .22) down.push([key, Math.sin(Math.PI * clamp(since / .22))]);
+  for (const [n, f] of down) if (f > 0) {
+    const [x, y, r] = BTN[n], R = r + 5, s = 1 - .06 * f; ctx.save(); ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.clip(); ctx.fillStyle = "#1c1c1d"; ctx.fillRect(x - R, y - R, 2 * R, 2 * R);
+    ctx.drawImage(IMG.panel, x - R, y - R, 2 * R, 2 * R, x - R * s, y - R * s, 2 * R * s, 2 * R * s); ctx.restore();
+  }
+  for (const [n, f] of lamps) if (f > 0) { const [x, y] = LAMP[n]; ctx.save(); ctx.globalAlpha = f; ctx.shadowColor = "#ff9b2e"; ctx.shadowBlur = 26; ctx.fillStyle = "#ffb04a"; ctx.beginPath(); ctx.roundRect(x - 16, y - 8, 32, 16, 8); ctx.fill(); ctx.restore(); }
+  // everything but the key being explained falls into shade
+  const m = Math.max(0, ...focus.map(f => f[1]));
+  if (m > 0) {
+    const c = document.createElement("canvas"); c.width = 1200; c.height = 800; const g = c.getContext("2d"); g.scale(.5, .5); g.fillStyle = `rgba(12,12,14,${.62 * m})`; g.fillRect(0, 0, 2400, 1600); g.globalCompositeOperation = "destination-out";
+    for (const [n, f] of focus) {
+      if (n === "LCD") { g.save(); g.filter = "blur(14px)"; g.fillStyle = `rgba(0,0,0,${f})`; g.fillRect(800, 672, 860, 272); g.restore(); continue; }
+      const [x, y, r] = BTN[n], G = g.createRadialGradient(x, y, r * 1.08, x, y, r * 1.5); G.addColorStop(0, `rgba(0,0,0,${f})`); G.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = G; g.beginPath(); g.arc(x, y, r * 1.5, 0, 7); g.fill(); }
+    ctx.drawImage(c, 0, 0, 2400, 1600);
+  }
+  ctx.restore();
+}
+// Slow push on a photo: crop centre and width interpolate from a to b
+function photo(ctx, img, dst, a, b, f) {
+  const w = mixn(a[2], b[2], f), h = w * dst[3] / dst[2], x = mixn(a[0], b[0], f) - w / 2, y = mixn(a[1], b[1], f) - h / 2;
+  ctx.drawImage(img, clamp(x, 0, img.width - w), clamp(y, 0, img.height - h), w, h, ...dst);
+}
+
+// ---- layout ---------------------------------------------------------------------
+const W0 = stage.W, H0 = stage.H;
+const PD = PT ? [0, 0, W0, 700] : [0, 0, 1000, H0], PS = PT ? [472, 340, 1530, 1530 * 700 / 1080] : [490, 0, 1480, 1480 * H0 / 1000];
+const BAR = PT ? [0, 700, W0, 158] : [1000, 0, W0 - 1000, 158], FOOD = PT ? [0, 700, W0, H0 - 700] : [1000, 0, W0 - 1000, H0];
+const FULL = PT ? [420, 0, 1630, 0] : [0, 0, 2400, 0];
+
+// 1.8 L type, reference times from the instruction manual
+const INFO = {
+  plain: ["Plain", "Cơm trắng hằng ngày", "48–65 phút"], premium: ["Premium", "Cơm ngọt và dẻo hơn", "57–75 phút"], eco: ["Eco", "Tiết kiệm điện", "48–64 phút"],
+  quick: ["Quick", "Nấu nhanh", "23–44 phút"], limited: ["Exp. Limited Cups", "Nấu nhanh 1–3 cốc", "23–30 phút"], long: ["Long-grain", "Gạo hạt dài", "31–43 phút"],
+  sushi: ["Sushi", "Cơm làm sushi", "47–65 phút"], mixed: ["Mixed", "Cơm trộn", "44–65 phút"], sweet: ["Sweet", "Xôi", "38–48 phút"], multi: ["Multigrain", "Cơm trộn các loại hạt", "53–65 phút"],
+  brown: ["Brown", "Gạo lứt", "73–88 phút"], gaba: ["Brown GABA", "Gạo lứt mềm", "Hơn 4 giờ"], porridge: ["Porridge", "Cháo", "Tự đặt 40–90 phút"],
+  bporridge: ["Brown Porridge", "Cháo gạo lứt", "88–104 phút"], soup: ["Cook·Soup", "Món hầm, súp", "Tự đặt thời gian"], cake: ["Cake", "Bánh", "Tự đặt thời gian"], clean: ["Clean", "Vệ sinh nồi", ""],
+};
+const MENUS = TL.beats.filter(b => b.key in INFO).map((b, i, l) => ({ key: b.key, start: b.start - .12, end: (l[i + 1]?.start ?? at.end) - .12, n: i + 1 }));
+
+// ---- 3D dishes --------------------------------------------------------------------
+const steamTex = K.canvasTex(256, (x, n) => { x.clearRect(0, 0, n, n); for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 60 * Math.sqrt(rnd(i, 1)), px = 128 + r * Math.cos(a), py = 128 + r * Math.sin(a), s = 26 + 34 * rnd(i, 2), g = x.createRadialGradient(px, py, 0, px, py, s); g.addColorStop(0, "rgba(255,255,255,.16)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(0, 0, n, n); } });
+function steam(g, y, w) {
+  const l = Array.from({ length: 9 }, (_, i) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: steamTex, transparent: true, depthWrite: false, toneMapped: false, fog: false })); s.renderOrder = 5; g.add(s); return s; });
+  return t => l.forEach((s, i) => { const f = (t * .24 + i / l.length) % 1, z = w * (.35 + .5 * f); s.position.set((rnd(i, 3) - .5) * w * .5 + .12 * w * Math.sin(t * .7 + i * 2 + f * 3), y + w * .62 * f, (rnd(i, 4) - .5) * w * .3); s.scale.set(z, z * 1.35, 1); s.material.rotation = i + t * .12; s.material.opacity = .5 * Math.sin(Math.PI * f) ** 1.3; });
+}
+const COLD = new Set(["sushi", "cake"]), cache = {};
+function dish(m, t) {
+  const s = cache[m.key] ??= (() => { const g = group(studio.scene), v = VIEW[m.key], up = DISHES[m.key](g) || (() => {}); const st = COLD.has(m.key) ? () => {} : steam(g, v[0] + 1, m.key === "soup" ? 15 : 9); return { g, v, up, st }; })();
+  for (const k in cache) cache[k].g.visible = k === m.key;
+  const e = t - m.start; s.up(e); s.st(t); const f = clamp(e / (m.end - m.start)), w = s.v[1] * mixn(1.06, .97, f) * (!PT && (m.key === "eco" || m.key === "quick") ? 1.24 : 1);
+  studio.look({ target: [0, s.v[0], 0], yaw: mixn(-9, 7, f), pitch: s.v[2], size: [w, w * .72] });
+  studio.renderer.render(studio.scene, studio.camera);
+}
+
+// ---- text ---------------------------------------------------------------------------
+function bar(st, m, a) {
+  const { ctx } = st, [x, y, w, h] = BAR, [name, vi, time] = INFO[m.key], L = x + (PT ? st.safe.left : 44), R = PT ? st.safe.right : x + w - 60;
+  ctx.fillStyle = "#f6f3ee"; ctx.fillRect(x, y, w, h);
+  st.drawText(name, L, y + 54, { family: FONT, weight: 700, size: PT ? 54 : 50, color: "#1d1e20", align: "left", baseline: "middle", alpha: a, role: "title" });
+  st.drawText(vi, L, y + 113, { family: FONT, weight: 500, size: PT ? 36 : 34, color: "#4a4b4e", align: "left", baseline: "middle", alpha: a, role: "label" });
+  if (m.n <= 16) st.drawText(`${m.n}/16`, R, y + 54, { family: FONT, weight: 600, size: PT ? 36 : 34, color: "#6b655c", align: "right", baseline: "middle", alpha: a, role: "label" });
+  if (time) st.drawText(time, R, y + 113, { family: FONT, weight: 600, size: PT ? 36 : 34, color: "#a3480f", align: "right", baseline: "middle", alpha: a, role: "label" });
+}
+function wrapLines(ctx, s, maxW) {
+  const words = s.split(" "), lines = []; let cur = words[0];
+  for (const w of words.slice(1)) { if (ctx.measureText(cur + " " + w).width <= maxW) cur += " " + w; else { lines.push(cur); cur = w; } }
+  lines.push(cur); return lines;
+}
+function subtitles(st, t) {
+  const c = TL.beats.find(b => t >= b.start - .05 && t < Math.min(b.end, b.speechEnd + .5)); if (!c) return;
+  const { ctx, W, safe, isPortrait: P } = st, size = P ? 42 : 38, lh = size * 1.34;
+  const a = Math.min(ss(c.start - .05, c.start + .15, t), 1 - ss(c.speechEnd + .3, c.speechEnd + .5, t));
+  ctx.save(); ctx.font = `600 ${size}px ${FONT}`;
+  let mw = P ? safe.w - 80 : 1500, lines = wrapLines(ctx, c.text, mw); const n = lines.length;
+  if (n > 1) for (let w = mw - 20; w > 200; w -= 20) { const l = wrapLines(ctx, c.text, w); if (l.length > n) break; lines = l; }   // balanced lines
+  const bw = Math.max(...lines.map(l => ctx.measureText(l).width)) + 60, bh = lines.length * lh + 28, by = (P ? safe.bottom - 30 : safe.bottom - 8) - bh;
+  ctx.globalAlpha = a * .86; ctx.fillStyle = "#16181C"; ctx.beginPath(); ctx.roundRect(W / 2 - bw / 2, by, bw, bh, 14); ctx.fill(); ctx.restore();
+  lines.forEach((l, i) => st.drawText(l, W / 2, by + 14 + lh * (i + .5) + 1, { family: FONT, weight: 600, size, color: "#FFFFFF", align: "center", baseline: "middle", alpha: a, role: "caption" }));
+}
+
+// ---- film -----------------------------------------------------------------------------
+const lit = (a, b, t, e = .3) => Math.min(ss(a, a + e, t), 1 - ss(b - e, b, t));
+function opening(ctx, t) { const f = clamp(t / (at.arrows + .5)); if (PT) photo(ctx, IMG.table, [0, 0, W0, H0], [700, 1300, 1320], [620, 1480, 1080], f); else photo(ctx, IMG.open, [0, 0, W0, H0], [1000, 640, 2000], [900, 760, 1760], f); }
+function closing(ctx, t) { const f = clamp((t - at.end + .5) / (TL.duration - at.end + .5)); if (PT) photo(ctx, IMG.table, [0, 0, W0, H0], [660, 1450, 1080], [720, 1300, 1340], f); else photo(ctx, IMG.kitchen, [0, 0, W0, H0], [1330, 900, 1700], [1250, 800, 2300], f); }
+function keys(ctx, t) {
+  const s = at.start, m = at.timer, ar = lit(at.arrows + .3, at.start - .1, t, .4), f = ss(at.arrows, at.arrows + 1.2, t), back = ss(at.plain - .9, at.plain - .15, t);
+  const foc = [["left", ar], ["right", ar], ["LCD", ar], ["Start", lit(s - .05, s + 1.2, t)], ["Cancel", lit(s + 1.1, m - .3, t)], ["Timer", lit(m - .1, m + 1.12, t)], ["KeepWarm", lit(m + 1.02, at.plain - .6, t)]].filter(x => x[1] > 0);
+  const hit = a => Math.sin(Math.PI * clamp((t - a) / .3));
+  const dst = PT ? [0, 0, W0, H0] : [0, 0, W0, H0], cw = PT ? mixn(1640, 1500, f) : mixn(2100, 1900, f), cx = 1240, cy = PT ? 800 : mixn(880, 1010, f), ch = cw * H0 / W0;
+  if (PT) {                                            // photo sits on its own white background
+    ctx.fillStyle = "#eceaea"; ctx.fillRect(0, 0, W0, H0); const h = W0 * 1600 / cw, y = 330;
+    panel(ctx, t, [cx - cw / 2, 0, cw, 1600], [0, y, W0, h], opt());
+    const sh = Math.max(0, ...foc.map(x => x[1])); ctx.fillStyle = `rgba(12,12,14,${.62 * sh})`; ctx.fillRect(0, 0, W0, y); ctx.fillRect(0, y + h, W0, H0 - y - h);
+  } else panel(ctx, t, [cx - cw / 2, clamp(cy - ch / 2, 0, 1600 - ch), cw, ch], dst, opt());
+  function opt() { return { focus: foc, lamps: [["Start", ss(s + .35, s + .5, t) * (1 - ss(s + 1.55, s + 1.65, t))], ["Timer", ss(m + .35, m + .5, t) * (1 - ss(m + 1.1, m + 1.2, t))], ["KeepWarm", ss(m + 1.45, m + 1.6, t) * (1 - ss(at.plain - .6, at.plain - .5, t))]], pressed: [["Start", hit(s + .25)], ["Cancel", hit(s + 1.45)], ["Timer", hit(m + .25)], ["KeepWarm", hit(m + 1.35)]] }; }
+}
+function menuPicture(st, t, m) {
+  const { ctx } = st;
+  if (m.key === "clean") { const f = clamp((t - m.start) / (m.end - m.start)); const w = mixn(1900, 1780, f), [X, , FW] = FOOD, k = FW / w, y = BAR[1] + BAR[3], top = 920 - (PT ? 285 : 400) / k, hh = (1600 - top) * k;       // table surface continues below the photo
+    const e = document.createElement("canvas"); e.width = 6; e.height = 1; e.getContext("2d").drawImage(IMG.inner, 1160 - w / 2, 1560, w, 38, 0, 0, 6, 1); ctx.drawImage(e, 0, 0, 6, 1, X, y + hh - 2, FW, H0 - y - hh + 2); ctx.drawImage(IMG.inner, 1160 - w / 2, top, w, 1600 - top, X, y, FW, hh); }
+  else { dish(m, t); ctx.drawImage(studio.renderer.domElement, ...FOOD, ...FOOD); }
+}
+function menus(st, t) {
+  const { ctx } = st; let i = 0; MENUS.forEach((m, k) => { if (t >= m.start) i = k; });
+  const m = MENUS[i], f = i ? ss(m.start, m.start + .35, t) : 1;
+  if (f < 1) menuPicture(st, t, MENUS[i - 1]);
+  ctx.save(); ctx.globalAlpha = f; menuPicture(st, t, m); ctx.restore();
+  panel(ctx, t, PS, PD);
+  bar(st, f < .5 ? MENUS[i - 1] : m, Math.abs(2 * f - 1));
+}
+stage.start((t, st) => {
+  const { ctx, W, H } = st, FADE = .5, cuts = [[at.arrows - .3, opening], [at.plain - .4, keys], [at.end - .3, (c, t) => menus(st, t)], [1e9, closing]];
+  const i = cuts.findIndex(c => t < c[0]), prev = i ? cuts[i - 1][0] : -9, f = ss(prev, prev + FADE, t);
+  if (f < 1) { cuts[i - 1][1](ctx, t); }
+  // a dissolve needs the new picture whole, so it is composed off screen
+  if (f < 1) { const old = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height); cuts[i][1](ctx, t); const c = document.createElement("canvas"); c.width = old.width; c.height = old.height; c.getContext("2d").putImageData(old, 0, 0); ctx.save(); ctx.globalAlpha = 1 - f; ctx.drawImage(c, 0, 0, W, H); ctx.restore(); }
+  else cuts[i][1](ctx, t);
+  subtitles(st, t);
+  const e = Math.max(1 - ss(0, .4, t), ss(TL.duration - .7, TL.duration - .05, t));
+  if (e > 0) { ctx.save(); ctx.globalAlpha = e; ctx.fillStyle = "#e9e4dc"; ctx.fillRect(0, 0, W, H); ctx.restore(); }
+});
+</script>
+</body>
+</html>
