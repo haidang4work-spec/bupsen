@@ -44,6 +44,12 @@ class Box {
     if (food === "rice") { this.food = K.riceFill(4.78); this.food.position.y = 6.2; }
     if (food === "veg") this.food = K.dishVeg();
     if (food === "meat") this.food = K.dishMeat();
+    if (food === "saucy") {                                // main dish sitting in its sauce, for a screw-lid box
+      const m = K.dishMeat(), g = new THREE.CircleGeometry(4.93, 72); g.rotateX(-Math.PI / 2);
+      this.food = group(); this.food.add(m); m.position.y = .35;
+      const s = K.mesh(this.food, g, K.phys("#7a2f10", { roughness: .12, clearcoat: .8 }), 0, 2.35, 0); s.castShadow = false;
+      this.food.userData.fill = f => { m.userData.fill(f); s.position.y = .4 + 1.95 * ss(.1, .8, f); };
+    }
     if (food === "broth") { this.food = K.brothSurface(4.93); this.food.position.y = 3.5; }
     if (this.food) this.root.add(this.food);
   }
@@ -152,12 +158,12 @@ shot(at.reason + 1.25, g => {
 // 3. The four containers come out of the jar
 {
   const s0 = at.open;
-  const spot = pick({ rice: [-18, 9], soup: [-6, 11], dishA: [6, 11], dishB: [18, 9], jar: [0, -7] }, { rice: [-6.3, 5], soup: [6.3, 5], dishA: [-6.3, 24], dishB: [6.3, 24], jar: [0, -9] });
-  const inJar = { soup: .9, rice: 6.35, dishA: 15.4, dishB: 19.8 };
+  const spot = pick({ rice: [-18, 9], soup: [-6.2, 11], soupB: [6.2, 11], dish: [18, 9], jar: [0, -7] }, { rice: [-6.3, 5], dish: [6.3, 5], soup: [-6.3, 24], soupB: [6.3, 24], jar: [0, -16] });
+  const inJar = { soup: .9, rice: 6.35, soupB: 15.4, dish: 20.85 };
   shot(s0, g => {
     const jar = new Jar(g).at(spot.jar[0], 0, spot.jar[1], .12);
-    const b = { rice: new Box(g, "rice", { food: "rice" }), soup: new Box(g, "soup", { food: "broth" }), dishA: new Box(g, "dish", { food: "veg" }), dishB: new Box(g, "dish", { food: "meat" }) };
-    const order = ["dishB", "dishA", "rice", "soup"];
+    const b = { rice: new Box(g, "rice", { food: "rice" }), soup: new Box(g, "soup", { food: "broth" }), soupB: new Box(g, "soup", { food: "saucy" }), dish: new Box(g, "dish", { food: "veg" }) };
+    const order = ["dish", "soupB", "rice", "soup"];
     return t => {
       jar.latch(ss(s0 + .5, s0 + 1.0, t));
       const u = ss(s0 + .95, s0 + 1.7, t), q = ss(s0 + 1.5, s0 + 2.6, t), dn = ss(s0 + 2.0, s0 + 2.9, t);
@@ -171,22 +177,22 @@ shot(at.reason + 1.25, g => {
       const lift = (n, k, d) => ss(k - .15, k + .75, t) * d;
       const r = lift("rice", at.rice, 1), s = lift("soup", at.soup, 1), d = lift("dish", at.dish, 1);
       b.rice.lid(4.4 * r, -.45 + .3 * r, 0, -5.5 * r, .35 * r);
-      b.soup.lid(1.0 * ss(0, .55, s) + 4.2 * ss(.45, 1, s), -.5 + 4.2 * ss(0, .7, s), 0, -5.2 * ss(.45, 1, s), .3 * ss(.45, 1, s));
-      for (const n of ["dishA", "dishB"]) { b[n].lid(5 * d, 0, 0, -5 * d, -.3 * d); b[n].press(1 - ss(0, .35, d)); }
+      const shut = 1 - ss(at.dish - 1.0, at.dish + .1, t), s2 = lift("soup", at.soup + .45, 1) * shut;       // closed again before the white lid opens
+      for (const [n, q] of [["soup", s * shut], ["soupB", s2]]) b[n].lid(1.0 * ss(0, .55, q) + 4.2 * ss(.45, 1, q), -.5 + 4.2 * ss(0, .7, q), 0, -5.2 * ss(.45, 1, q), .3 * ss(.45, 1, q));
+      b.soupB.press(1 - ss(.45, .8, s2)); b.dish.lid(5 * d, 0, 0, -5 * d, -.3 * d); b.dish.press(1 - ss(0, .35, d));
     };
   }, [[s0, { target: pick([0, 12, -4], [0, 13.5, -4]), yaw: 6, pitch: 15, size: pick([50, 31], [25, 34]) }], [s0 + 1.6, { target: pick([0, 13, 0], [0, 15, 0]), yaw: 4, pitch: 17, size: pick([52, 36], [27, 42]) }],
     [s0 + 5.0, { target: pick([0, 8.5, 4], [0, 8, 8]), yaw: 0, pitch: pick(20, 27), size: pick([50, 28], [27, 40]) }], [at.rice - .5, { target: pick([0, 8, 4], [0, 8, 8]), yaw: 0, pitch: pick(20, 27), size: pick([49, 27], [27, 40]) }],
     [at.rice + .7, { target: [spot.rice[0], 7.3, spot.rice[1]], yaw: -8, pitch: 30, size: pick([22, 18], [16, 21]) }], [at.soup - .55, { target: [spot.rice[0], 7.3, spot.rice[1]], yaw: -4, pitch: 29, size: pick([21, 17.2], [15.5, 20]) }],
-    [at.soup + .7, { target: [spot.soup[0], 4.8, spot.soup[1]], yaw: -4, pitch: 32, size: pick([20, 14.5], [15.5, 18]) }], [at.dish - .6, { target: [spot.soup[0], 4.9, spot.soup[1]], yaw: 2, pitch: 31, size: pick([19.4, 14], [15, 18]) }],
-    [at.dish + .75, { target: [pick(12, 0), 4.2, pick(10, 24)], yaw: 4, pitch: 34, size: pick([29, 15], [26, 20]) }], [at.compare + .4, { target: [pick(12, 0), 4.2, pick(10, 24)], yaw: 9, pitch: 33, size: pick([28, 14.5], [25.5, 20]) }]]);
+    [at.soup + .7, { target: [0, 5.2, spot.soup[1]], yaw: -4, pitch: 32, size: pick([30, 16.5], [26.4, 20]) }], [at.dish - .6, { target: [0, 5.2, spot.soup[1]], yaw: 2, pitch: 31, size: pick([29, 16], [25.6, 20]) }],
+    [at.dish + .75, { target: [spot.dish[0], 5, spot.dish[1]], yaw: 4, pitch: 33, size: pick([20, 15.5], [16, 19]) }], [at.compare + .4, { target: [spot.dish[0], 5, spot.dish[1]], yaw: 9, pitch: 32, size: pick([19.4, 15], [15.6, 19]) }]]);
 }
-// 4. Two grey lids side by side
+// 4. The three dark lids side by side
 {
-  const d = pick(7.2, 6.1);
   shot(at.compare - .2, g => {
-    const a = new Box(g, "rice"), b = new Box(g, "soup");
-    return t => { a.at(-d, 0, 0).lid(0, -.45); b.at(d, 0, 0).lid(0, -.5); };
-  }, [[at.compare - .2, { target: [0, 5, 0], yaw: -12, pitch: 47, size: pick([28, 15], [25, 20]) }], [at.ricecut + .4, { target: [0, 4.6, 0], yaw: 10, pitch: 30, size: pick([27, 14], [24.4, 20]) }]]);
+    const a = new Box(g, "rice"), b = new Box(g, "soup"), c = new Box(g, "soup"), p = pick([[-12.6, 0], [0, 0], [12.6, 0]], [[0, -7], [-6.2, 6], [6.2, 6]]);
+    return t => { a.at(p[0][0], 0, p[0][1]).lid(0, -.45); b.at(p[1][0], 0, p[1][1]).lid(0, -.5); c.at(p[2][0], 0, p[2][1]).lid(0, -.5); };
+  }, [[at.compare - .2, { target: [0, 5, 0], yaw: -10, pitch: 45, size: pick([40, 16], [26, 24]) }], [at.ricecut + .4, { target: [0, 4.6, 0], yaw: 8, pitch: 32, size: pick([39, 15], [25.6, 23]) }]]);
 }
 // 5. Section: the rice lid only rests on the rim, so liquid runs through the gap
 {
@@ -229,35 +235,34 @@ shot(at.reason + 1.25, g => {
   // 8. Fill the soup box
   const f0 = at.fillsoup, end = f0 + 2.0;
   SHOTS.push({ start: f0 - .15, build: g => {
-    const box = new Box(g, "soup", { food: "broth" }), s = K.stream(g, .4), beads = new Beads(g, 30, .11);
+    const box = new Box(g, "soup", { food: "broth" }), two = new Box(g, "soup", { food: "saucy" }), X = 6.4, s = K.stream(g, .4), beads = new Beads(g, 30, .11);
     return t => {
-      const lv = q => mixn(.5, 3.15, ss(f0 + .35, end + .3, q)); box.at(0, 0, 0); box.broth(lv(t) + .04 * Math.sin(t * 13) * (1 - ss(end, end + .9, t)), t);
-      pour(s, t, f0 + .1, end - .2, .4, 30, lv(t), .2);
-      beads.set(t, q => q > f0 + .5 && q < end + .1 ? { x: .4, y: lv(q), z: .2, floor: lv(t), k: .75 } : null, { up: 15, out: 5 });
-      const a = f0 + 2.35, dn = ss(a, a + .85, t), tw = ss(a + .85, a + 2.5, t); box.lid(14 * (1 - dn) + 1.05 * (1 - tw), -.5 + 4.4 * (1 - tw), 0, -4 * (1 - dn)); box.top.visible = t > a;
+      const lv = q => mixn(.5, 3.15, ss(f0 + .35, end + .3, q)); box.at(-X, 0, 0); two.at(X, 0, 0); box.broth(lv(t) + .04 * Math.sin(t * 13) * (1 - ss(end, end + .9, t)), t);
+      pour(s, t, f0 + .1, end - .2, .4 - X, 30, lv(t), .2);
+      beads.set(t, q => q > f0 + .5 && q < end + .1 ? { x: .4 - X, y: lv(q), z: .2, floor: lv(t), k: .75 } : null, { up: 15, out: 5 });
+      const a = f0 + 2.35, dn = ss(a, a + .85, t), tw = ss(a + .85, a + 2.5, t); for (const b of [box, two]) { b.lid(14 * (1 - dn) + 1.05 * (1 - tw), -.5 + 4.4 * (1 - tw), 0, -4 * (1 - dn)); b.top.visible = t > a; }
+      two.food.userData.fill(clamp((t - f0 - .2) / 1.9)); two.press(ss(a + .35, a + .85, t));
     };
-  }, cam: [[f0 - .2, { target: [0, 3.6, 0], yaw: 10, pitch: 37, size: pick([18, 12.5], [14.6, 16]) }], [f0 + 2.6, { target: [0, 3.4, 0], yaw: 2, pitch: 32, size: pick([17.5, 11.5], [14.4, 15]) }], [at.filldish, { target: [0, 3.2, 0], yaw: -10, pitch: 22, size: pick([16.5, 9.5], [14, 14]) }]] });
+  }, cam: [[f0 - .2, { target: [0, 3.6, 0], yaw: 8, pitch: 37, size: pick([30, 14.5], [25.8, 19]) }], [f0 + 2.6, { target: [0, 3.4, 0], yaw: 2, pitch: 33, size: pick([29, 14], [25.4, 18]) }], [at.filldish, { target: [0, 3.2, 0], yaw: -6, pitch: 26, size: pick([28, 12.5], [25, 17]) }]] });
 }
 // 7. Fill the rice box
 shot(at.fillrice - .15, g => {
   const box = new Box(g, "rice", { food: "rice" }), f0 = at.fillrice;
   return t => { box.at(0, 0, 0, .1); box.food.userData.fill(clamp((t - f0 - .35) / 2.5)); const l = ss(f0 + 3.0, f0 + 4.0, t); box.lid(17 * (1 - l), -.45, 0, -5 * (1 - l)); box.top.visible = t > f0 + 3.0; };
 }, [[at.fillrice - .2, { target: [0, 5.6, 0], yaw: -12, pitch: 37, size: pick([20, 16], [15, 19]) }], [at.fillrice + 3, { target: [0, 5.6, 0], yaw: 0, pitch: 33, size: pick([18.5, 14.5], [14.4, 18]) }], [at.fillsoup, { target: [0, 5.2, 0], yaw: 10, pitch: 24, size: pick([18, 13.5], [14.2, 17]) }]]);
-// 9. Side dishes
+// 9. The dry dish
 shot(at.filldish - .15, g => {
-  const a = new Box(g, "dish", { food: "veg" }), b = new Box(g, "dish", { food: "meat" }), f0 = at.filldish, d = 6.3;
+  const a = new Box(g, "dish", { food: "veg" }), f0 = at.filldish, k = f0 + 2.3;
   return t => {
-    a.at(-d, 0, 0); b.at(d, 0, 0); a.food.userData.fill(clamp((t - f0 - .15) / 1.7)); b.food.userData.fill(clamp((t - f0 - .75) / 1.7));
-    [[a, f0 + 2.65], [b, f0 + 2.95]].forEach(([x, k]) => { const l = ss(k, k + .85, t); x.lid(14 * (1 - l), 0, 0, -4 * (1 - l)); x.top.visible = t > k; });
-    // the greens are pressed down by the lid
-    [[a, f0 + 2.65], [b, f0 + 2.95]].forEach(([x, k]) => { x.press(ss(k + .4, k + .8, t)); });
+    a.at(0, 0, 0); a.food.userData.fill(clamp((t - f0 - .15) / 1.8));
+    const l = ss(k, k + .85, t); a.lid(14 * (1 - l), 0, 0, -4 * (1 - l)); a.top.visible = t > k; a.press(ss(k + .4, k + .8, t));   // the lid presses the greens down
   };
-}, [[at.filldish - .2, { target: [0, 3.2, 0], yaw: -8, pitch: 38, size: pick([29, 14.5], [25.4, 19]) }], [at.stack, { target: [0, 3.2, 0], yaw: 8, pitch: 31, size: pick([28, 13.5], [25, 18]) }]]);
+}, [[at.filldish - .2, { target: [0, 3.2, 0], yaw: -8, pitch: 38, size: pick([18, 13.5], [14.8, 17]) }], [at.stack, { target: [0, 3.2, 0], yaw: 8, pitch: 30, size: pick([17, 12.5], [14.4, 16]) }]]);
 // 10. Into the jar (jar shown in section), then lid and latch
 {
   const s0 = at.stack, whole = s0 + 5.1;
   shot(s0 - .15, g => {
-    const jar = new Jar(g, true), list = [["soup", .9], ["rice", 6.35], ["dish", 15.4], ["dish", 19.8]].map(([k, y]) => [new Box(g, k), y]);
+    const jar = new Jar(g, true), list = [["soup", .9], ["rice", 6.35], ["soup", 15.4], ["dish", 20.85]].map(([k, y]) => [new Box(g, k), y]);
     return t => {
       jar.at(0, 0, 0);
       list.forEach(([b, y], i) => { const a = s0 + .15 + i * .9; b.at(0, y + drop(t, a, 1.0, 34 - y * .55), 0).lid(0, -.45); b.root.visible = t > a; b.shadow.visible = false; });
@@ -291,7 +296,7 @@ shot(at.upright - .15, g => {
 shot(at.end - .3, g => {
   new Jar(g).at(0, 0, -3, .05);
   const p = pick({ soup: [-18.5, 2], veg: [-10.5, 11], meat: [10.5, 11], rice: [18.5, 2] }, { soup: [-11.8, 3], veg: [-6.6, 14], meat: [6.6, 14], rice: [11.6, 2] });
-  const o = { soup: new Box(g, "soup", { food: "broth" }), veg: new Box(g, "dish", { food: "veg" }), meat: new Box(g, "dish", { food: "meat" }), rice: new Box(g, "rice", { food: "rice" }) };
+  const o = { soup: new Box(g, "soup", { food: "broth" }), veg: new Box(g, "dish", { food: "veg" }), meat: new Box(g, "soup", { food: "saucy" }), rice: new Box(g, "rice", { food: "rice" }) };
   for (const n in o) { o[n].at(p[n][0], 0, p[n][1]).lid(9); o[n].top.visible = false; }
   return () => {};
 }, [[at.end - .3, { target: pick([0, 11.5, 2], [0, 11.5, 2]), yaw: -9, pitch: 17, size: pick([50, 31], [35, 42]) }], [TL.duration, { target: pick([0, 11.5, 2], [0, 11.5, 2]), yaw: 5, pitch: 15, size: pick([47, 29], [33, 38]) }]]);

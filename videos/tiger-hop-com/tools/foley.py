@@ -43,7 +43,7 @@ f = at["fillrice"]; grains(f + .6, 2.4, .2); thud(f + 3.95, .4)
 water(F + .3, 1.95, .5, 650, 950); twist(F + 3.2, 1.6, .13)
 d = at["filldish"]
 for k in (.5, .85, 1.2, 1.6, 2.0): thud(d + k, .15, 120)
-thud(d + 3.4, .28); thud(d + 3.7, .28)
+thud(d + 3.1, .28)
 k = at["stack"]
 for i in range(4): thud(k + 1.0 + i * .9, .34, 150 + 10 * i)
 thud(k + 4.85, .4, 120); click(k + 6.1, .5)

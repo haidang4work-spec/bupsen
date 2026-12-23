@@ -49,8 +49,8 @@ const latchTex = canvasTex(1024, (x, n) => {                  // SAHARA emboss, 
 export const M = {
   body: phys("#cdbfb8", { metalness: .5, roughness: .4, clearcoat: .35, clearcoatRoughness: .25, bumpMap: grainTex, bumpScale: .12 }),
   jarLid: phys("#d3cbc2", { roughness: .27, clearcoat: .5, clearcoatRoughness: .18 }),
-  grey: phys("#535c64", { roughness: .38, clearcoat: .15, clearcoatRoughness: .3 }),
-  greyCut: phys("#717b83", { roughness: .8 }),
+  grey: phys("#3f4649", { roughness: .38, clearcoat: .15, clearcoatRoughness: .3 }),
+  greyCut: phys("#666e73", { roughness: .8 }),
   ivory: phys("#d3d4c6", { roughness: .36, clearcoat: .15, clearcoatRoughness: .35 }),
   ivoryCut: phys("#e2e2d6", { roughness: .85 }),
   milk: phys("#f3f3f0", { roughness: .42 }),
@@ -60,7 +60,7 @@ export const M = {
   gasket: phys("#22262a", { roughness: .7 }),
   broth: phys("#c04e1c", { roughness: .08, clearcoat: 1, clearcoatRoughness: .04 }),
   plate: phys("#ffffff", { map: logoTex, roughness: .35 }),
-  latch: phys("#535c64", { roughness: .38, clearcoat: .15, bumpMap: latchTex, bumpScale: 3 }),
+  latch: phys("#3f4649", { roughness: .38, clearcoat: .15, bumpMap: latchTex, bumpScale: 3 }),
 };
 export function group(p) { const g = new THREE.Group(); if (p) p.add(g); return g; }
 export function mesh(p, geo, mat, x = 0, y = 0, z = 0) {

@@ -60,19 +60,19 @@
   {
    "scene": 1,
    "key": "soup",
-   "text": "Hộp thấp có nắp xám vặn ren dùng để đựng canh.",
+   "text": "Hai hộp thấp, nắp đen vặn ren, dùng để đựng canh và món có nước.",
    "pad": 0
   },
   {
    "scene": 1,
    "key": "dish",
-   "text": "Hai hộp nắp trắng dùng để đựng món ăn kèm.",
+   "text": "Còn hộp nắp trắng dùng để đựng món khô.",
    "pad": 0
   },
   {
    "scene": 2,
    "key": "compare",
-   "text": "Hai nắp xám nhìn khá giống nhau, nên rất dễ nhầm.",
+   "text": "Cả ba nắp đen nhìn khá giống nhau, nên rất dễ nhầm.",
    "pad": 0
   },
   {
@@ -96,13 +96,13 @@
   {
    "scene": 3,
    "key": "fillsoup",
-   "text": "Canh và món có nước cho vào hộp nắp vặn. Đừng đổ quá đầy, và nhớ vặn nắp thật chặt.",
+   "text": "Canh và món có nước cho vào hai hộp nắp vặn. Đừng đổ quá đầy, và nhớ vặn nắp thật chặt.",
    "pad": 0.6
   },
   {
    "scene": 3,
    "key": "filldish",
-   "text": "Món ăn kèm ráo nước cho vào hai hộp nắp trắng.",
+   "text": "Món khô thì cho vào hộp nắp trắng.",
    "pad": 0.8
   },
   {
