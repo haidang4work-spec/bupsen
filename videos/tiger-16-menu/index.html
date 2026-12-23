@@ -121,7 +121,7 @@ const COLD = new Set(["sushi", "cake"]), cache = {};
 function dish(m, t) {
   const s = cache[m.key] ??= (() => { const g = group(studio.scene), v = VIEW[m.key], up = DISHES[m.key](g) || (() => {}); const st = COLD.has(m.key) ? () => {} : steam(g, v[0] + 1, m.key === "soup" ? 15 : 9); return { g, v, up, st }; })();
   for (const k in cache) cache[k].g.visible = k === m.key;
-  const e = t - m.start; s.up(e); s.st(t); const f = clamp(e / (m.end - m.start)), w = s.v[1] * mixn(1.06, .97, f);
+  const e = t - m.start; s.up(e); s.st(t); const f = clamp(e / (m.end - m.start)), w = s.v[1] * mixn(1.06, .97, f) * (!PT && (m.key === "eco" || m.key === "quick") ? 1.24 : 1);
   studio.look({ target: [0, s.v[0], 0], yaw: mixn(-9, 7, f), pitch: s.v[2], size: [w, w * .72] });
   studio.renderer.render(studio.scene, studio.camera);
 }
@@ -170,9 +170,8 @@ function keys(ctx, t) {
 }
 function menuPicture(st, t, m) {
   const { ctx } = st;
-  if (m.key === "clean") { const f = clamp((t - m.start) / (m.end - m.start)); if (!PT) return photo(ctx, IMG.inner, FOOD, [1180, 900, 1350], [1180, 900, 1300], f);
-    const w = mixn(1900, 1780, f), k = W0 / w, y = 858, top = 920 - 285 / k, hh = (1600 - top) * k;       // table surface continues below the photo
-    const e = document.createElement("canvas"); e.width = 6; e.height = 1; e.getContext("2d").drawImage(IMG.inner, 1160 - w / 2, 1560, w, 38, 0, 0, 6, 1); ctx.drawImage(e, 0, 0, 6, 1, 0, y + hh - 2, W0, H0 - y - hh + 2); ctx.drawImage(IMG.inner, 1160 - w / 2, top, w, 1600 - top, 0, y, W0, hh); }
+  if (m.key === "clean") { const f = clamp((t - m.start) / (m.end - m.start)); const w = mixn(1900, 1780, f), [X, , FW] = FOOD, k = FW / w, y = BAR[1] + BAR[3], top = 920 - (PT ? 285 : 400) / k, hh = (1600 - top) * k;       // table surface continues below the photo
+    const e = document.createElement("canvas"); e.width = 6; e.height = 1; e.getContext("2d").drawImage(IMG.inner, 1160 - w / 2, 1560, w, 38, 0, 0, 6, 1); ctx.drawImage(e, 0, 0, 6, 1, X, y + hh - 2, FW, H0 - y - hh + 2); ctx.drawImage(IMG.inner, 1160 - w / 2, top, w, 1600 - top, X, y, FW, hh); }
   else { dish(m, t); ctx.drawImage(studio.renderer.domElement, ...FOOD, ...FOOD); }
 }
 function menus(st, t) {
