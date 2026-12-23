@@ -1,0 +1,140 @@
+{
+ "scenes": [
+  {
+   "key": "hook",
+   "title": "Đựng canh nhầm hộp"
+  },
+  {
+   "key": "meet",
+   "title": "Bốn ngăn của hộp cơm"
+  },
+  {
+   "key": "why",
+   "title": "Vì sao hộp cơm bị tràn"
+  },
+  {
+   "key": "use",
+   "title": "Cách dùng đúng"
+  },
+  {
+   "key": "recap",
+   "title": "Ghi nhớ"
+  },
+  {
+   "key": "outro",
+   "title": "TIGER"
+  }
+ ],
+ "beats": [
+  {
+   "scene": 0,
+   "key": "pour",
+   "text": "Bạn có hay đổ canh vào hộp này không?",
+   "pad": 0
+  },
+  {
+   "scene": 0,
+   "key": "leak",
+   "text": "Đậy nắp lại, chỉ cần nghiêng một chút là nước tràn ra ngoài.",
+   "pad": 1.4
+  },
+  {
+   "scene": 0,
+   "key": "reason",
+   "text": "Hộp không bị lỗi. Đây là hộp đựng cơm, không phải hộp đựng canh.",
+   "pad": 0
+  },
+  {
+   "scene": 1,
+   "key": "open",
+   "text": "Hộp cơm giữ nhiệt Tiger có bốn ngăn, mỗi ngăn có một công dụng riêng.",
+   "pad": 2.2,
+   "say": "Hộp cơm giữ nhiệt Tai gơ có bốn ngăn, mỗi ngăn có một công dụng riêng."
+  },
+  {
+   "scene": 1,
+   "key": "rice",
+   "text": "Hộp cao nhất dùng để đựng cơm.",
+   "pad": 0
+  },
+  {
+   "scene": 1,
+   "key": "soup",
+   "text": "Hộp thấp có nắp xám vặn ren dùng để đựng canh.",
+   "pad": 0
+  },
+  {
+   "scene": 1,
+   "key": "dish",
+   "text": "Hai hộp nắp trắng dùng để đựng món ăn kèm.",
+   "pad": 0
+  },
+  {
+   "scene": 2,
+   "key": "compare",
+   "text": "Hai nắp xám nhìn khá giống nhau, nên rất dễ nhầm.",
+   "pad": 0
+  },
+  {
+   "scene": 2,
+   "key": "ricecut",
+   "text": "Nắp hộp cơm chỉ đậy lên miệng hộp, không kín nước. Khi nghiêng, nước sẽ lọt qua khe nắp.",
+   "pad": 0
+  },
+  {
+   "scene": 2,
+   "key": "soupcut",
+   "text": "Còn nắp hộp canh được vặn ren, siết chặt vào miệng hộp, nên giữ nước tốt hơn nhiều.",
+   "pad": 0.4
+  },
+  {
+   "scene": 3,
+   "key": "fillrice",
+   "text": "Bây giờ, hãy dùng đúng cách. Cơm cho vào hộp cao, rồi đậy nắp.",
+   "pad": 0.6
+  },
+  {
+   "scene": 3,
+   "key": "fillsoup",
+   "text": "Canh và món có nước cho vào hộp nắp vặn. Đừng đổ quá đầy, và nhớ vặn nắp thật chặt.",
+   "pad": 0.6
+  },
+  {
+   "scene": 3,
+   "key": "filldish",
+   "text": "Món ăn kèm ráo nước cho vào hai hộp nắp trắng.",
+   "pad": 0.8
+  },
+  {
+   "scene": 3,
+   "key": "stack",
+   "text": "Xếp các hộp vào bình, đậy nắp ngoài và gài khóa lại.",
+   "pad": 3.4
+  },
+  {
+   "scene": 3,
+   "key": "upright",
+   "text": "Khi mang đi, luôn giữ bình thẳng đứng.",
+   "pad": 0
+  },
+  {
+   "scene": 4,
+   "key": "r1",
+   "text": "Nhớ nhé. Hộp cao chỉ đựng cơm.",
+   "pad": 0
+  },
+  {
+   "scene": 4,
+   "key": "r2",
+   "text": "Món có nước thì dùng hộp nắp vặn.",
+   "pad": 0
+  },
+  {
+   "scene": 5,
+   "key": "end",
+   "text": "Hộp cơm giữ nhiệt Tiger. Đúng hộp, đúng món.",
+   "pad": 0,
+   "say": "Hộp cơm giữ nhiệt Tai gơ. Đúng hộp, đúng món."
+  }
+ ]
+}
